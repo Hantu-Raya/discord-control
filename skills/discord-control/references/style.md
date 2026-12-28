@@ -1,0 +1,18 @@
+# Tone, GIFs, reactions and servers
+
+## Tone memory
+
+`tone TARGET` learns how the user writes to that person, group or server and keeps it in `tone.json`: length, capitals, punctuation, slang, emoji, reactions and GIFs. It stores patterns, never messages, and skips what an agent sent. They may write differently to each person, so use the tone of that chat. If the user tells you something about their tone, save it with `--note`, which asks them. `--refresh` learns again, `--forget` deletes it.
+
+## GIFs and reactions
+
+Use them only where the user does.
+
+- `gif TARGET` lists their favourites in that chat, `gif TARGET --when` shows the moments they sent one, and `gif TARGET --find "laughing"` searches Discord's library. Send one alone: `send TARGET --gif ADDRESS --yes`.
+- Good moments: a joke, a win, a fail, or an answer to someone's GIF. Not for a real question, bad news, an argument or people they barely know.
+- Prefer one they already used in that chat. You see only its name, so skip it if the name does not make the meaning clear. Keep rude or edgy ones to the chats where the user sent them.
+- A reaction is often enough when a message needs no answer: `react TARGET ID 👍`, with an emoji from their tone line.
+
+## Servers and threads
+
+`threads` lists what the user started, such as forum posts for their projects: `threads LINK` for one channel, `threads "Server" --server`, and `threads --waiting` for posts where others wrote last. `tone "Server" --server` shows how they write there and in which channels. Everyone can read a server, so keep drafts there clearer and more careful than in a DM. Before you draft an update post, read their last one and keep its layout.
