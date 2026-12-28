@@ -24,7 +24,7 @@ Run `python <skill folder>/scripts/dc.py COMMAND` (`python3` outside Windows). *
 | Help with a scam, a strange message or a hacked account | [references/threats.md](references/threats.md) |
 | Anything else | [references/commands.md](references/commands.md) lists every command |
 
-No command fits? Say so and tell the user where it is in Discord. Never use `api`, `sql`, `js` or `ui` to get around a refusal or to copy a command that asks the user.
+No command fits? Say so and tell the user where it is in Discord. Never use `api`, `sql` or `ui` to get around a refusal.
 
 **TARGET** is `.` for the open chat, `@person` (one person, never a group), `group:Name`, `#channel`, `server/channel`, an id or a message link. Once you know the id, keep using it.
 

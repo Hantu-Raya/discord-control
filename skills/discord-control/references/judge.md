@@ -37,9 +37,9 @@ print(bad or "ok")
 
 For several drafts or chats, run the calls at the same time.
 
-## With an API
+## Only a judge you already have
 
-Nace's Drex and TypeSafe's Jev take the same kind of request: a state and typed questions. Drex is at `https://console.nace.ai/v1/systemone` with a key, see https://console.nace.ai/docs/drex. There a yes/no question has the type `noul`, not `bool`. Read the provider's page before the first call, because this skill was not tested against the APIs directly. Never print the key.
+Use a judge only when your own tools offer one. Do not call a provider's website or API yourself, and never ask for, read or handle a key.
 
 ## Without a judge
 

@@ -1,6 +1,6 @@
 # discord-control
 
-A skill for AI agents that helps you with your own Discord: what did I miss, what did we decide, what should I answer. It works through the Discord desktop app you already have open, with the [Sunbird](https://sunbird.tools) mod. No bot token, no screenshots, no mouse control.
+A skill for AI agents that helps you with your own Discord: what did I miss, what did we decide, what should I answer. It works through the Discord desktop app you already have open, with the [Sunbird](https://github.com/sunbird-tools/sunbird) mod. No bot token, no screenshots, no mouse control.
 
 <p align="center"><img src="images/reply.png" width="460" alt="Approval window: a reply to Sam, with the message it answers, a warning that Sam is not a friend, and the buttons Deny and Allow"></p>
 <p align="center"><i>Your agent writes, you decide. All names in these pictures are made up.</i></p>
@@ -98,7 +98,14 @@ Say what the server is for. The agent makes a plan, you see all of it in one win
 | **Private words and chats** | You name what must never be sent without asking and which chats are off limits |
 | **Hard limits** | No bot tokens, no mass actions, no deleting or giving away a server |
 | **Few requests** | It listens to the app while waiting instead of asking Discord again and again, and stops when Discord asks for a pause |
+| **No open doors** | Your agent gets no command to run its own code in Discord, change things with raw requests, or press buttons like call and delete |
 | **Your data stays with you** | Settings stay on your computer. The log keeps what was done, not your messages |
+
+## Good to know before you install
+
+- **It listens while it waits.** When your agent waits for a reply, the script adds one listener to the running Discord app. It notes the ids of new messages, never their text, stops 2 minutes after the last wait and is gone when Discord restarts.
+- **Sunbird is a separate project.** This skill does not install it. Its program files are not signed, and at least one security scanner warns about its website. Read up on it and decide for yourself.
+- **The risk that stays:** your agent reads messages that strangers can write. The checks and windows make tricks harder, not impossible.
 
 ## For developers
 
