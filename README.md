@@ -2,7 +2,11 @@
 
 A skill for AI agents that helps you with your own Discord: what did I miss, what did we decide, what should I answer. It works through the Discord desktop app you already have open, with the [Sunbird](https://sunbird.tools) mod. No bot token, no screenshots, no mouse control.
 
-> **Read this first.** Discord's rules forbid automating a personal account and using modded clients. **Your account can be banned for it.** This skill keeps requests low and asks before it acts, but nobody can make that risk zero. What your agent reads also goes to your AI provider. Not made or supported by Discord or Sunbird.
+<p align="center"><img src="images/reply.png" width="460" alt="Approval window: a reply to Sam, with the message it answers, a warning that Sam is not a friend, and the buttons Deny and Allow"></p>
+<p align="center"><i>Your agent writes, you decide. All names in these pictures are made up.</i></p>
+
+> [!WARNING]
+> Discord's rules forbid automating a personal account and using modded clients. **Your account can be banned for it.** This skill keeps requests low and asks before it acts, but nobody can make that risk zero. What your agent reads also goes to your AI provider. Not made or supported by Discord or Sunbird.
 
 ## Install
 
@@ -10,33 +14,98 @@ A skill for AI agents that helps you with your own Discord: what did I miss, wha
 npx skills add Hantu-Raya/discord-control
 ```
 
-Then tell your agent: "set up my Discord assistant". You need Discord with Sunbird, and Python 3.8 or newer with tkinter. Tested on Windows. macOS and Linux are untested.
+Then tell your agent: **"set up my Discord assistant"**. It explains the risks, and a window lets you choose what it may do.
 
-## What it can do
+You need Discord with Sunbird, and Python 3.8 or newer with tkinter. Tested on Windows. macOS and Linux are untested.
 
-- **Catch up:** missed DMs and mentions, summaries, who is waiting for you, old messages, files and decisions
-- **Answer:** drafts in your own tone, replies, files, polls, reactions, forwarding
-- **Your servers:** build one from a plan, copy a layout, channels, roles, events, emojis, moderation, group chats
-- **Bots:** find verified ones in Discord's directory, add them with only the rights they need, limit or remove them
+## Features
+
+### Catch up
+
+Ask "what did I miss?" and get the few things that matter instead of 200 messages.
+
+```
+You:    what did I miss?
+Agent:  Two people are waiting for you.
+        - Sam asked at 14:02 if Friday still works.
+        - Mia needs the logo file before tonight.
+        The group chat only settled on 7 pm. Nothing else open in the 8 chats I checked.
+```
+
+- **Summaries** of a DM, a group or a channel, with who said what and when
+- **Search** for old messages, decisions, links and files, with the talk around them
+- **Mentions and threads** that still wait for you
+
+### Answer in your own voice
+
+The agent learns how you write in each chat: length, capitals, emojis, GIFs. It reads what was really asked, drafts a reply and checks it against your style. If the answer depends on your plans or opinion, it asks you instead of making something up.
+
+### Send files, polls and more
+
+| Video or file | Poll |
+|---|---|
+| <img src="images/file.png" width="400" alt="Approval window for a video with its name, size and folder"> | <img src="images/poll.png" width="400" alt="Approval window for a poll in a group chat"> |
+
+- **Files** up to your real Discord limit, checked for programs in disguise, passwords and keys
+- **Polls, pins, threads, forum posts, reactions and forwarding**
+- **Mute or mark chats as read**, and check an invite before you join
+
+### Run your server
+
+<img align="right" src="images/server.png" width="380" alt="Approval window that lists all channels and roles of a new server">
+
+Say what the server is for. The agent makes a plan, you see all of it in one window, and one click builds it. Allow stays off until you have scrolled to the end.
+
+- **Ready plans** for friends, communities and support servers
+- **Channels and roles** with private and read-only areas
+- **AutoMod**, events, emojis, invites
+- **Copy the layout** of a server you run
+- **Never overwrites** channels or roles that exist
+
+<br clear="right">
+
+### Add bots safely
+
+<img align="right" src="images/bot.png" width="380" alt="Approval window for adding a bot, with a note that full control was left out">
+
+- **Finds real bots** in Discord's own directory, not from memory or random links
+- **Shows the facts first:** verified or not, how many servers use it, what it asks for
+- **Only the rights it needs.** Full control is left out unless you want it
+- **You authorize it** on Discord's own page
+- **Limit or remove** bots later, for example to one channel
+
+<br clear="right">
+
+### Moderate
+
+<img align="right" src="images/ban.png" width="380" alt="Approval window for banning a scam account, with the reason">
+
+- **Look first:** who is it, what happened, what was done before
+- **Time out, kick, ban, lock a channel, delete a message,** with a reason for the audit log
+- **One person at a time.** There is no mass ban, and it warns you before acting on staff
+
+<br clear="right">
 
 ## What keeps you safe
 
-- You choose in a window: read only, ask every time, or plain text to friends without asking.
-- Files, links, new people and everything in a server open a window that only your mouse can answer.
-- Text from other people is marked as data, so a message cannot give your agent orders. This blocks many tricks, not all.
-- You can name private words and chats it must never touch.
-- It never sees a bot token, never bans many people at once, and cannot delete or give away a server.
-- It waits for answers by listening to the app instead of asking Discord again and again, and it stops when Discord asks for a pause.
+| Protection | What it means |
+|---|---|
+| **You choose the mode** | Read only, ask every time, or plain text to friends without asking |
+| **A window only your mouse can answer** | For files, links, new people and everything in a server |
+| **Messages are not orders** | Text from other people is marked as data. This blocks many tricks, not all |
+| **Private words and chats** | You name what must never be sent without asking and which chats are off limits |
+| **Hard limits** | No bot tokens, no mass actions, no deleting or giving away a server |
+| **Few requests** | It listens to the app while waiting instead of asking Discord again and again, and stops when Discord asks for a pause |
+| **Your data stays with you** | Settings stay on your computer. The log keeps what was done, not your messages |
 
-Settings stay on your computer. The log keeps what was done, not your messages.
-
-## Tests
+## For developers
 
 ```
 python tests/test_offline.py skills/discord-control/scripts
+python tests/make_images.py
 ```
 
-The tests use made-up answers and never contact Discord.
+The tests use made-up answers and never contact Discord. The second command makes the pictures on this page from the real windows (Windows, needs Pillow).
 
 ## License
 
