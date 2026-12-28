@@ -44,8 +44,8 @@ Everything that changes something needs `--yes`. `COMMAND --help` shows all opti
 | Look at an invite before joining | `invite check LINK`. The user joins by opening it themselves |
 | Voice, Sunbird plugins | `voice toggleMute`, `voice leave`, `plugins`, `plugins NAME off` |
 | Limits, what this tool did | `limits [TARGET]`, `log`. In the log only a line with `done` really happened |
-| App buttons, screen | `ui list WORD`, `ui nav::Pins`, `screen [WORD]` |
+| Show a part of the app, what is on screen | `ui nav::Pins`, `ui list WORD`, `screen [WORD]` |
 
-Servers, bots, roles, moderation, events, emojis and group chats: [server.md](server.md). Sizes and other limits: [limits.md](limits.md). Raw requests: [advanced.md](advanced.md).
+Servers, bots, roles, moderation, events, emojis and group chats: [server.md](server.md). Sizes and other limits: [limits.md](limits.md). Looking up other details: [advanced.md](advanced.md).
 
 Not possible here, tell the user to do it in Discord: starting calls, slash commands of bots, custom status and profile, friend requests, joining servers, webhooks, passwords and payments.

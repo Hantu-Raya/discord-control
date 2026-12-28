@@ -45,7 +45,7 @@ SETTINGS = (
     "voice text notifications keybinds system language streamer-mode advanced activity-privacy "
     "registered-games overlay"
 ).split()
-# Actions that only show or hide something. Every other action needs --yes.
+# Actions that only show or hide something. No other action can be run.
 SAFE_UI = {
     "nav::QuickSwitcher", "nav::ToggleMembers", "nav::Inbox", "nav::Pins", "nav::Search",
     "nav::EmojiPicker", "nav::GifPicker", "nav::StickerPicker", "nav::ToggleShortcuts",
@@ -1319,15 +1319,19 @@ def span(sec):
     return f"{sec // 60}m{sec % 60:02d}s" if sec >= 60 else f"{sec}s"
 
 
-# The app gets every new message by itself. One small listener keeps the newest message id per chat, no text,
-# so waiting costs Discord nothing. It is made once and ends with the app.
-LISTEN = """(()=>{if(!globalThis.__dcnew){const n=globalThis.__dcnew=new Map();
-phoenix.on(phoenix.gateway.messageCreate,e=>{if(!e||!e.channel_id)return;n.delete(e.channel_id);n.set(e.channel_id,e.id);if(n.size>300)n.delete(n.keys().next().value)})}
+# While the user waits for a reply, the app itself can say when a message arrives, so Discord is not asked again and again.
+# This adds one listener to the running app. It notes the id of the newest message per chat: no text, no names, nothing on disk.
+# Sunbird cannot remove a listener, so it forgets everything and does nothing once nobody has waited for 2 minutes.
+# It is gone when Discord restarts. The setup window and the README tell the user about it.
+LISTEN = """(()=>{const s=globalThis.__dcnew=globalThis.__dcnew||{ids:new Map(),until:0,on:false};s.until=Date.now()+120000;
+if(!s.on){s.on=true;phoenix.on(phoenix.gateway.messageCreate,e=>{if(Date.now()>s.until){s.ids.clear();return}
+if(!e||!e.channel_id)return;s.ids.delete(e.channel_id);s.ids.set(e.channel_id,e.id);if(s.ids.size>300)s.ids.delete(s.ids.keys().next().value)})}
 return 'on'})()"""
 
 
 def newest(cid):
-    return js(f"(globalThis.__dcnew&&__dcnew.get({json.dumps(cid)}))||''")
+    """The id of the newest message the app saw in this chat. Asking keeps the listener awake for 2 more minutes."""
+    return js(f"(()=>{{const s=globalThis.__dcnew;if(!s)return '';s.until=Date.now()+120000;return s.ids.get({json.dumps(cid)})||''}})()")
 
 
 def settle(cid, after, end):
@@ -1699,8 +1703,7 @@ def c_ui(a):
         print(" ".join(hits[:120]) + (f" +{len(hits) - 120} more, add a filter" if len(hits) > 120 else ""))
         return
     if a.action not in SAFE_UI:
-        approve(a, f"run {a.action}, which may send, delete, call or change state", look={"ask": "Press this in Discord?",
-            "text": re.sub(r"(?<=[a-z])(?=[A-Z])", " ", a.action.split("::")[-1]).capitalize() + "\nLike pressing the button or shortcut yourself. It can send, delete, call or change something.", "detail": a.action})
+        raise Fail("NOT DONE. This tool only presses buttons that show or hide something: " + " ".join(sorted(x.split("::")[-1] for x in SAFE_UI)) + ". The user can press the others in Discord themselves.", 4)
     before = title_and_ids()
     dispatch(a.action)
     time.sleep(0.4)
@@ -1832,63 +1835,14 @@ def compact(d, a):
         print(s if len(s) <= n else s[:n] + f"...(+{len(s) - n} chars; use --out FILE)")
 
 
-PLAIN = [  # what a raw request means, for the window
-    ("PUT", r"/channels/(\d+)/(?:messages/)?pins/\d+", "Pin a message in this chat"), ("DELETE", r"/channels/(\d+)/(?:messages/)?pins/\d+", "Unpin a message in this chat"),
-    ("POST", r"/channels/(\d+)/typing", "Show \u201ctyping\u2026\u201d in this chat"), ("POST", r"/channels/(\d+)/messages/\d+/ack", "Mark this chat as read"),
-    ("POST", r"/channels/(\d+)/(?:messages/\d+/)?threads", "Start a new thread here"), ("POST", r"/channels/(\d+)/invites", "Create an invite link to this channel"),
-    ("PATCH", r"/channels/(\d+)", "Change the settings of this channel or thread"), ("DELETE", r"/channels/(\d+)", "Close this DM, or delete this channel"),
-    ("POST", r"/guilds/\d+/(?:emojis|stickers)", "Add an emoji or sticker to a server"), ("DELETE", r"/guilds/\d+/(?:emojis|stickers)/\d+", "Delete an emoji or sticker of a server"),
-    ("POST", r"/guilds/\d+/scheduled-events", "Create a server event"), ("PATCH", r"/guilds/\d+/(?:welcome-screen|onboarding)", "Change what new members see first"),
-    (".*", r"/guilds/\d+/auto-moderation/rules(?:/\d+)?", "Change an AutoMod rule of a server"),
-    ("PUT", r"/users/@me/relationships/\d+", "Add a friend or block someone"), ("DELETE", r"/users/@me/relationships/\d+", "Remove a friend, a request or a block"),
-    ("PUT", r"/users/@me/notes/\d+", "Change your private note about someone"), ("DELETE", r"/users/@me/guilds/\d+", "Leave a server"), ("POST", r"/invites/[\w-]+", "Join a server"),
-]
-NEVER = [("DELETE", r"/guilds/\d+", "delete a server"), (".*", r"/guilds/\d+/(prune|bulk-ban|mfa|delete)", "remove many people at once or change the staff 2FA rule")]
-INSTEAD = [("POST", r"/guilds", "server create"), ("PATCH", r"/guilds/\d+", "server set or server apply"), (".*", r"/guilds/\d+/(bans|members)(/.*)?", "mod or role"),
-           (".*", r"/guilds/\d+/roles(/.*)?", "role"), (".*", r"/guilds/\d+/channels", "channel or server apply"), ("PATCH|DELETE|PUT", r"/channels/\d+(/permissions/\d+)?", "channel, or group for a group chat"),
-           ("PUT|DELETE", r"/channels/\d+/(?:messages/)?pins/\d+", "pin"), ("POST", r"/channels/\d+/(?:messages/\d+/)?threads", "thread new"),
-           ("POST", r"/channels/\d+/messages/\d+/ack", "seen"), ("POST", r"/channels/\d+/polls/\d+/expire", "poll end"), ("PATCH", r"/users/@me/guilds/[^/]+/settings", "mute or unmute"),
-           (".*", r"/guilds/\d+/scheduled-events(/\d+)?", "event"), (".*", r"/guilds/\d+/emojis(/\d+)?", "emoji"), ("DELETE", r"/invites/[\w-]+", "invite delete"),
-           (".*", r"/guilds/\d+/integrations.*", "bot"), ("PUT", r"/applications/\d+/guilds/\d+/commands/permissions", "bot limit"),
-           ("POST", r"/channels/\d+/invites", "channel invite"), ("POST", r"/users/@me/channels", "group create"), ("PUT|DELETE", r"/channels/\d+/recipients/\d+", "group"),
-           ("POST", r"/channels/\d+/(messages|attachments)", "send, with --file for files"), ("PATCH", r"/channels/\d+/messages/\d+", "edit"),
-           ("DELETE", r"/channels/\d+/messages/\d+", "delete"), ("(PUT|DELETE)", r"/channels/\d+/messages/\d+/reactions/.*", "react")]
-
-
-def explain(method, path, body_):
-    plain = path.split("?")[0].rstrip("/")
-    found = next(((re.fullmatch(p, plain), t) for m, p, t in PLAIN if re.fullmatch(m, method) and re.fullmatch(p, plain)), None)
-    look = {"ask": "Allow this action?", "text": found[1] if found else "The agent wants to send a request to Discord that this window cannot explain. Deny it if you are not sure.",
-            "detail": visible_text(f"{method} {path}" + (f"\n{body_}" if body_ else ""))}
-    cid = re.match(r"/channels/(\d+)", plain)
-    c = names().chans.get(cid.group(1)) if cid else None
-    if c:
-        look.update({k: x for k, x in chat_view(c).items() if k != "author"})
-    return look
-
-
 def c_api(a):
-    m = a.method.upper()
-    if m not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
-        raise Fail("method must be GET, POST, PUT, PATCH or DELETE", 2)
-    bad = guard.check_api(m, a.path)
+    """Only looks things up. Everything that changes something has its own command with its own checks and window."""
+    bad = guard.check_api("GET", a.path)
     if bad:
         raise Fail(f"REFUSED: {bad}", 4)
     if cfg()["exclude"] and (re.search(r"/(messages|mentions|search)\b", a.path) or any(x in a.path for x in cfg()["exclude"])):
         raise Fail("REFUSED: the user excluded some chats, so messages can only be read with read, search, context or mentions.", 4)
-    better = next((t for x, p, t in INSTEAD if re.fullmatch(x, m) and re.fullmatch(p, a.path.split("?")[0].rstrip("/"))), None)
-    cid = re.fullmatch(r"/channels/(\d+)", a.path.split("?")[0].rstrip("/"))
-    if cid and (names().chans.get(cid.group(1)) or {"type": 1})["type"] in (1, 10, 11, 12):
-        better = None  # closing a DM and changing a thread have no command of their own
-    if better and m != "GET":
-        raise Fail(f"use the command {better}. It shows the user the real message and does the safety checks.", 2)
-    plain = a.path.split("?")[0].rstrip("/")
-    no = next((t for x, p, t in NEVER if re.fullmatch(x, m) and re.fullmatch(p, plain)), None)
-    if no and m != "GET":
-        raise Fail(f"NOT DONE. This tool does not {no}. The user can do it in Discord themselves.", 4)
-    if m != "GET":
-        approve(a, f"{m} {a.path}", a.body or "", None, check_text(a.body or ""), explain(m, a.path, a.body))
-    compact(api(m, a.path, json.loads(a.body) if a.body else None)[1], a)
+    compact(api("GET", a.path)[1], a)
 
 
 def c_sql(a):
@@ -1897,12 +1851,6 @@ def c_sql(a):
     if cfg()["exclude"] and re.search(r"\b(messages|drafts)\b", a.query, re.I):
         raise Fail("REFUSED: the user excluded some chats, so use read, search or context for messages.", 4)
     compact(sql(a.query), a)
-
-
-def c_js(a):
-    approve(a, "run JavaScript with the full rights of the Discord account", a.code, None, (),
-            {"ask": "Run code in your Discord?", "text": "This code can do anything your account can. Allow it only if you asked for it.", "detail": visible_text(a.code)})
-    compact(wait_js(a.code), a)
 
 
 def pages(text, size):
@@ -2017,7 +1965,7 @@ def main():
     add("page", c_page, ("name", {}), help="show friends, shop, settings/voice ...")
     add("screen", c_screen, ("filter", {"nargs": "?"}), help="names of the elements on screen")
     add("close", c_close, help="close popups and settings")
-    add("ui", c_ui, ("action", {}), ("filter", {"nargs": "?"}), yes=True, help="run a native action, or: ui list [filter]")
+    add("ui", c_ui, ("action", {}), ("filter", {"nargs": "?"}), help="show or hide a part of the app, or: ui list [filter]")
     add("send", c_send, T, ("text", {"nargs": "?"}), ("--reply", {"type": reply_to, "help": "a message id, or last"}), ("--file --image", {"dest": "image", "metavar": "PATH", "help": "a picture, video or document"}), ("--gif", {"metavar": "ADDRESS", "help": "one listed by the gif command"}), ("--note", {**ON, "help": "a line like 'looking it up', not counted as a reply"}), ("--as-ai", {**ON, "help": "the user wants the message to say it is from an AI"}), yes=True, help="send a message or picture")
     add("edit", c_edit, T, ("id", ID), ("text", {}), ("--as-ai", {**ON, "help": "the user wants the message to say it is from an AI"}), yes=True, help="edit your message")
     add("delete", c_delete, T, ("id", ID), yes=True, help="delete your message")
@@ -2025,9 +1973,8 @@ def main():
     add("log", c_log, N(10), help="what this tool wrote")
     add("voice", c_voice, ("action", {"choices": ["toggleMute", "toggleDeafen", "leave"]}), yes=True, help="mute, deafen, leave")
     add("plugins", c_plugins, ("name", {"nargs": "?"}), ("state", {"nargs": "?", "choices": ["on", "off"], "default": "on"}), yes=True, help="list or toggle plugins")
-    add("api", c_api, ("method", {}), ("path", {}), ("body", {"nargs": "?"}), MAX, OUT, yes=True, help="raw Discord API call")
+    add("api", c_api, ("path", {}), MAX, OUT, help="look something up in Discord's API, read-only")
     add("sql", c_sql, ("query", {}), MAX, OUT, help="read-only SQL on the local cache")
-    add("js", c_js, ("code", {}), MAX, OUT, yes=True, help="run a JS expression, may use await")
     a = p.parse_args()
     try:
         if a.cmd != "setup":

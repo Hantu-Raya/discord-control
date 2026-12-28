@@ -285,7 +285,8 @@ def setup(user, modes, current, has_private, excluded="", trusted=(), seconds=60
     _label(tk, root, f"Let an AI agent use the account {user}?", 15, HEAD, True).pack(pady=(14, 6), **pad)
     _label(tk, root, "\u2022 Chats the agent reads are sent to its AI provider.\n"
            "\u2022 Discord forbids automating a personal account and modded clients. It can ban you.\n"
-           "\u2022 Messages can contain tricks aimed at the agent. The checks here do not catch all of them.", 10, TEXT, wraplength=WIDE).pack(**pad)
+           "\u2022 Messages can contain tricks aimed at the agent. The checks here do not catch all of them.\n"
+           "\u2022 While it waits for a reply, it listens in the Discord app for new messages. It notes only their ids.", 10, TEXT, wraplength=WIDE).pack(**pad)
 
     def title(text, hint=""):
         _label(tk, root, text, 10, HEAD, True).pack(pady=(16, 2), **pad)

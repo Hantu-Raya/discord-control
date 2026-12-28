@@ -151,6 +151,22 @@ world(); r = run("poll", "send", DM, "Pizza?", "Yes", "No", "--yes"); ck("poll",
 world(); d.msgs = [msg(7)]; r = run("forward", DM, d.msgs[0]["id"], GRP, "--yes"); ck("forwarding always asks", r[0] == 0 and len(d.asked) == 1 and any("shows a message" in w for w in d.asked[0]["why"]), r)
 for me_, p in (("DELETE", f"/guilds/{GID}"), ("POST", f"/guilds/{GID}/prune"), ("PUT", f"/guilds/{GID}/bans/{SAM}"), ("POST", "/oauth2/authorize"), ("POST", f"/channels/{DM}/messages"), ("PUT", f"/channels/{DM}/messages/pins/1")):
     world(); r = run("api", me_, p, "{}", "--yes"); ck(f"raw refused: {me_} {p[:34]}", r[0] in (2, 4) and not d.w and not d.asked, r)
+world(); r = run("js", "1"); ck("there is no command that runs code", r[0] == 2, r)
+world(); r = run("ui", "nav::StartCall"); ck("ui cannot start a call or delete", r[0] == 4 and "NOT DONE" in r[1], r)
+world(); r = run("api", f"/guilds/{GID}"); ck("api still looks things up", r[0] == 0 and "Fake Server" in r[1] and not d.w, r)
+import shutil, subprocess
+if shutil.which("node"):
+    ask = {}
+    keep_js, d.js = d.js, lambda c: ask.setdefault("newest", c) and ""
+    d.newest("7"); d.js = keep_js
+    out = subprocess.run(["node", "-e", """
+let now=1000,subs=[];Date.now=()=>now;globalThis.phoenix={on:(_,f)=>subs.push(f),gateway:{messageCreate:1}};
+const L=%s,N=%s,say=(c,i)=>subs.forEach(f=>f({channel_id:c,id:i,content:'secret'}));
+eval(L);eval(L);const one=subs.length;say('7','70');const got=eval(N);
+now+=119000;say('7','71');const awake=eval(N);now+=121000;say('7','72');
+const s=globalThis.__dcnew,asleep=s.ids.size;eval(L);say('7','73');const again=eval(N);
+console.log(JSON.stringify([one,got,awake,asleep,again,JSON.stringify([...s.ids]).includes('secret')]))""" % (json.dumps(d.LISTEN), json.dumps(ask["newest"]))], capture_output=True, text=True).stdout.strip()
+    ck("one listener, only ids, asleep after 2 minutes, wakes again", out == '[1,"70","71",0,"73",false]', out)
 # --- pacing with a pretend clock
 real_time = time
 class Clock:

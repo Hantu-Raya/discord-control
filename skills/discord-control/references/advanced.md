@@ -2,11 +2,11 @@
 
 Read this only when no `dc.py` command covers the request. Checked against Sunbird 2026.12.27 on Windows.
 
-Contents: raw Discord API, local cache, JavaScript, UI actions, shell routes, traps, what is confirmed.
+Contents: Discord API, local cache, app buttons, how it reaches the app, traps, what is confirmed.
 
-## Raw Discord API
+## Discord API, read-only
 
-`api METHOD PATH [JSON]`. `GET` runs directly, everything else needs `--yes` and the user's click in a window. Sending, uploading, editing, deleting and reacting are refused here: use their own commands. Output stops at 1500 characters. Raise it to 5000 at most with `--max`, or save everything with `--out FILE`.
+`api PATH` looks something up and cannot change anything. Whatever changes something has its own command, with its own checks and the user's click. Output stops at 1500 characters. Raise it to 5000 at most with `--max`, or save everything with `--out FILE`.
 
 | Path | Returns |
 |---|---|
@@ -47,52 +47,23 @@ sql "select count(*) n from relationships where json_extract(cast(v as text),'$.
 
 The `messages` table has gaps. In one DM it lacked 9 of the last 60 messages. Never use it to say that a message does not exist or to export a history. Use `read` or `search`.
 
-## JavaScript
+## App buttons
 
-`js "EXPRESSION" --yes` runs in Sunbird's console with the user's session, after the user's click. It can do anything the account can, so prefer any other command. It accepts `await`. There is no `window`, `document` or `setTimeout`. Use `phoenix.sleep(ms)`.
-
-| Call | Effect |
-|---|---|
-| `phoenix.ui.toast("text")` | shows a small notice in the app |
-| `phoenix.messages.addLocal(channelId, "text", {author:"name"})` | shows a message only this device can see, returns its id |
-| `phoenix.messages.deleteLocal(channelId, id)` | removes it |
-| `phoenix.ui.copy("text")` | writes the clipboard (not run) |
-| `phoenix.commands.register({name, execute})` | adds a slash command (not run) |
-| `phoenix.on(phoenix.gateway.messageCreate, fn)` | runs `fn` on each new message (not run) |
-
-"Not run" means the call exists in this build and its effect comes from Sunbird's type definitions.
-
-Keep ids as strings. JavaScript rounds them when they become numbers, which points at the wrong message. The full type list is in the Sunbird repository at `crates/runtime/phoenix.d.ts`.
-
-## UI actions
-
-`ui list WORD` searches the 344 native actions. These run without `--yes`: `nav::` QuickSwitcher, ToggleMembers, Inbox, Pins, Search, EmojiPicker, GifPicker, StickerPicker, ToggleShortcuts, UserSettings, Dismiss, NavigateBack, NavigateForward, ScrollChatUp, ScrollChatDown.
-
-Everything else needs `--yes` and the user's click in a window. Take special care with these:
-
-- `discord::Quit`, `nav::Restart`, `discord::CloseWindow` end the session.
-- `nav::StartCall`, `nav::AcceptCall` start a live call.
-- `nav::MessageDelete`, `nav::MarkGuildRead` cannot be undone.
-- `chat::ComposerSubmit`, `chat::ForwardSubmit` send whatever is typed.
+`ui list WORD` searches the names of the app's own buttons. `ui NAME` presses only those that show or hide something: QuickSwitcher, ToggleMembers, Inbox, Pins, Search, the emoji, GIF and sticker pickers, ToggleShortcuts, UserSettings, Dismiss, going back and forward, and scrolling. Calls, sending and deleting are not possible this way, so the user presses those.
 
 No command puts text in the message box for the user to review. Show drafts in your reply.
 
-## Shell routes
+## How it reaches the app
 
-`dc.py` calls `http://127.0.0.1:4242` with the header `X-Sunbird-Token`. The token changes at each Discord start and the script reads it each time. Never print, store or share it, because it gives full access to the account. Set `DC_TOKEN_FILE` or `DC_URL` if the installation uses other locations. `DC_URL` must point to this computer.
+The script talks to Sunbird on this computer only and handles the access itself. Do not look for it, read it or call Sunbird directly.
 
-Other routes: `GET /logs`, `GET /events?limit=20`, `GET /http` (Discord's recent requests), `GET /health`, `GET` and `POST /themes/quick-css`.
+While `wait` or an open chat runs, the script adds one listener to the app that notes the ids of new messages, never their text. It stops noting 2 minutes after the last wait and is gone when Discord restarts. If the user asks, tell them.
 
 ## Traps
 
 - A 200 from a UI action means it was queued. An open popup swallows it. `ui` compares the screen before and after for this reason.
-- `phoenix.here()` keeps the last channel while Friends or another page is open. So does `.` as a target.
+- `.` still means the last channel while Friends or another page is open.
 - An unknown settings name opens Account with no error. `page` accepts only checked names.
-- `phoenix.ui.openUrl` ignores `https://discord.com` links. It needs `discord://-/channels/...`.
-- `phoenix.discord.onRequest` does not see requests made through this shell. It cannot be used to block or test a send.
-- `phoenix.ui.find`, `node`, `root` and `mount` rely on a view tree. `root()` returned null on desktop.
-
-- `phoenix.ui.choose` reported the first button when the user clicked the second. The tool uses its own window for approvals instead.
 - Discord ignores unknown search filters without an error. Use only the filters `search` offers.
 - `total_results` changes while people are writing, and a page can hold fewer results than asked for.
 

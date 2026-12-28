@@ -8,7 +8,7 @@ Run `setup --check`. It changes nothing.
 
 | Result | What to tell the user |
 |---|---|
-| `shell not reachable` or `no debug-shell-token file` | They need Discord running with the Sunbird mod. Point them to https://sunbird.tools and let them decide. Do not download or install it for them. Fake mod installers that carry malware exist, so they should use only that site. |
+| `shell not reachable` or `no debug-shell-token file` | They need Discord running with the Sunbird mod. It is a separate project: https://github.com/sunbird-tools/sunbird. Let them read it and decide. Do not download or install it for them. Say that its files are not signed, that some security scanners warn about its website, and that fake mod installers with malware exist. |
 | `python` is not found | They need Python 3.8 or newer from https://python.org. |
 | `Python has no tkinter` | Linux: install `python3-tk` with their package manager. Windows and macOS: use Python from python.org. |
 | Lines that start with `CHECK` | Repeat each one in plain words with its fix. They are advice and do not block setup. |
@@ -20,6 +20,7 @@ Say this in your own words, then wait for a yes:
 - You will be able to read their Discord chats, and what you read goes to your AI provider.
 - If you have a judge model to check drafts, parts of the chat go to its provider too. Name it.
 - Discord forbids automating a personal account and using modded clients. It can ban the account.
+- While it waits for a reply, it listens in the Discord app for new messages and notes only their ids.
 - Other people's messages can try to trick you. The tool blocks many attempts, not all.
 - They choose what you may do and can change it at any time.
 
