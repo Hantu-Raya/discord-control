@@ -16,6 +16,8 @@ npx skills add Hantu-Raya/discord-control
 
 Then tell your agent: **"set up my Discord assistant"**. It explains the risks, and a window lets you choose what it may do.
 
+<p align="center"><img src="images/setup.png" width="460" alt="Setup window: what the agent may do, words it must never send without asking, and chats it must never read"></p>
+
 You need Discord with Sunbird, and Python 3.8 or newer with tkinter. Tested on Windows. macOS and Linux are untested.
 
 ## Features
@@ -102,10 +104,11 @@ Say what the server is for. The agent makes a plan, you see all of it in one win
 
 ```
 python tests/test_offline.py skills/discord-control/scripts
+python tests/test_windows.py skills/discord-control/scripts
 python tests/make_images.py
 ```
 
-The tests use made-up answers and never contact Discord. The second command makes the pictures on this page from the real windows (Windows, needs Pillow).
+The tests use made-up answers and never contact Discord. The second one opens windows for a moment and clicks in them. The last command makes the pictures on this page from the real windows (Windows, needs Pillow).
 
 ## License
 

@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPTS, OUT = os.path.join(HERE, "../skills/discord-control/scripts"), os.path.join(HERE, "../images")
+SCRIPTS, OUT = os.path.join(HERE, "../skills/discord-control/scripts"), os.environ.get("OUT") or os.path.join(HERE, "../images")
 SAM = {"name": "Sam", "sub": "@sam_dev \u00b7 Direct message", "face": None, "author": ("Alex", None), "time": "Today at 14:12"}
 SERVER = {"name": "Pixel Café", "sub": "Server \u00b7 you own it", "face": None}
 VIEWS = {
@@ -30,7 +30,7 @@ VIEWS = {
 def one(name):
     sys.path.insert(0, SCRIPTS)
     sys.dont_write_bytecode = True
-    from PIL import ImageGrab
+    from PIL import Image, ImageDraw, ImageGrab
     import box
     real = box._show
 
@@ -38,19 +38,29 @@ def one(name):
         def grab():
             root.update()
             top = root.winfo_toplevel()
-            x, y, w, h = top.winfo_rootx(), top.winfo_rooty(), top.winfo_width(), top.winfo_height()
+            edge = ctypes.wintypes.RECT()  # the visible frame with its title bar, without the shadow
+            ctypes.windll.dwmapi.DwmGetWindowAttribute(int(top.wm_frame(), 16), 9, ctypes.byref(edge), 16)
+            x, y, w, h = edge.left, edge.top, edge.right - edge.left, edge.bottom - edge.top
             under = ctypes.windll.user32.WindowFromPoint(ctypes.wintypes.POINT(x + w // 2, y + h // 2))
             mine = ctypes.windll.user32.GetAncestor(under, 2) == ctypes.windll.user32.GetAncestor(root.winfo_id(), 2)
             if not mine:  # another window is on top, its content must never end up in a public picture
                 print(name, "COVERED")
             else:
-                ImageGrab.grab((x + 1, y, x + w - 1, y + h - 8), all_screens=True).save(os.path.join(OUT, name + ".png"), optimize=True)
+                pic = ImageGrab.grab((x, y, x + w, y + h), all_screens=True).convert("RGBA")
+                mask = Image.new("L", (w * 4, h * 4), 0)  # cut the round corners, so nothing of the desktop is in the picture
+                ImageDraw.Draw(mask).rounded_rectangle((4, 4, w * 4 - 5, h * 4 - 5), 36, fill=255)
+                pic.putalpha(mask.resize((w, h), Image.LANCZOS))
+                pic.save(os.path.join(OUT, name + ".png"), optimize=True)
                 print(name, w, h)
             root.destroy()
         root.after(2600, grab)
         real(root)
     box._show = show
-    box.approve(VIEWS[name])
+    if name == "setup":
+        modes = {"read": "Read only", "ask": "Ask me before every message or change", "friends": "Plain text to friends without asking, everything else asks"}
+        box.setup("alex", modes, "friends", False, "work-chat", [("1", "@Sam"), ("2", "#general (1 hour)")])
+    else:
+        box.approve(VIEWS[name])
 
 
 if __name__ == "__main__":
@@ -59,5 +69,5 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         one(sys.argv[1])
     else:
-        for n in VIEWS:
+        for n in [*VIEWS, "setup"]:
             subprocess.run([sys.executable, "-B", __file__, n], timeout=30)
