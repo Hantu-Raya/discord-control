@@ -97,6 +97,7 @@ Say what the server is for. The agent makes a plan, you see all of it in one win
 | **Messages are not orders** | Text from other people is marked as data. This blocks many tricks, not all |
 | **Private words and chats** | You name what must never be sent without asking and which chats are off limits |
 | **Hard limits** | No bot tokens, no mass actions, no deleting or giving away a server |
+| **Natural pace** | Your friend sees "typing..." first, and each message takes as long as typing it at 35 to 60 words a minute. This does not protect you from a Discord ban |
 | **Few requests** | It listens to the app while waiting instead of asking Discord again and again, and stops when Discord asks for a pause |
 | **No open doors** | Your agent gets no command to run its own code in Discord, change things with raw requests, or press buttons like call and delete |
 | **Your data stays with you** | Settings stay on your computer. The log keeps what was done, not your messages |
