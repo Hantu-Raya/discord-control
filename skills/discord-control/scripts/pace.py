@@ -13,6 +13,7 @@ import state
 # (kind, how many, in how many seconds). First match wins.
 # Publicly known: 5 messages in 5 s per chat, 4 reactions in 1 s, 10 member changes in 10 s. These stay below that.
 BURSTS = [(r"/messages/search", 2, 4), (r"POST /channels/\d+/messages$", 4, 6), (r"/reactions", 3, 2), (r"/(members|bans)/", 4, 6), (r"GET ", 6, 4), (r"", 4, 4)]
+WPM, LONGEST = (35, 60), 60  # typing speed, and the most seconds one message is typed
 SHORT = 15  # seconds this tool waits by itself, longer is for the user to know
 _lock, _last, _slow, _blocked, _hits = threading.Lock(), collections.defaultdict(collections.deque), {}, None, 0
 
@@ -57,6 +58,22 @@ def before(k):
         q.append(at)
     if at > now:
         time.sleep(at - now)
+
+
+def typing(text, show):
+    """Take as long as a person needs to type this, while the chat shows "typing...". A word counts as 5 characters.
+
+    show: tells Discord that the user is typing. Discord shows it for about 10 seconds, so it is repeated."""
+    typed = re.sub(r"https?://\S+", "", text)  # links are pasted
+    if not typed.strip():
+        time.sleep(random.uniform(2, 4))  # picking a GIF or a file
+        return
+    left = min(LONGEST, len(typed) / 5 / random.uniform(*WPM) * 60)
+    while left > 0:
+        show()
+        step = min(8, left)
+        time.sleep(step)
+        left -= step
 
 
 def limited(k, data, tries):

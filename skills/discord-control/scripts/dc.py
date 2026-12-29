@@ -1604,12 +1604,16 @@ def c_send(a):
     approve(a, f"send to {names().label(c)} {c['id']}" + quote + (f" with the file {Path(a.image).name}" if data else ""),
             text, c, why, {"ask": "Send this GIF?" if a.gif else "Send this picture?" if png else "Send this video?" if data and name.rsplit(".", 1)[-1].lower() in guard.VIDEO else "Send this file?" if data else "Send this reply?" if a.reply else "Send this message?",
                            "reply": answered, "image": png, "file": file_card(name, len(data)) if data and not png else None, **({"gif": tone.gif_name(a.gif), "text": ""} if a.gif else {})})
+    print("typing first, this takes up to a minute", file=sys.stderr, flush=True)
+    pace.typing("" if a.gif else text, lambda: api("POST", f"/channels/{c['id']}/typing"))
     payload = {"content": text, "tts": False}
     if a.reply:
         payload["message_reference"] = {"channel_id": c["id"], "message_id": a.reply}
     if chat:  # the reply is counted before it goes out, so two agents cannot both use the last one
         chat = state.chat_edit(c["id"], lambda x: x and {**x, count: x[count] + 1})
-        if chat and chat[count] > chat["max"]:
+        if not chat:
+            raise Fail("NOT DONE. The chat was stopped while this was being typed.", 4)
+        if chat[count] > chat["max"]:
             state.chat_edit(c["id"], lambda x: x and {**x, count: x[count] - 1})
             raise Fail(f"NOT DONE. The last reply of this chat was just used. Run: chat stop {c['id']}", 4)
     if data:

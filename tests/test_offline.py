@@ -19,6 +19,9 @@ person = lambda i, n: {"id": i, "username": n, "global_name": n.title(), "avatar
 bad = []
 
 
+real_typing = d.pace.typing
+
+
 def world():
     d._names = d._cfg = d._st = d._me = d._plan = None
     d.js = lambda c: json.dumps({"userId": ME, "channelId": DM, "guildId": None}) if c == "phoenix.here()" else (_ for _ in ()).throw(AssertionError("BLOCKED " + c[:60]))
@@ -35,6 +38,8 @@ def world():
         with contextlib.suppress(OSError):
             os.remove(state.FOLDER / n)
     d.asked, d.w, d.answer = [], [], "allow"
+    d.pace.typing = lambda text, show: d.typed.append(text)  # no real waiting, tested on its own at the end
+    d.typed = []
     d.box.approve = lambda v, seconds=120: d.asked.append(v) or d.answer
     d.chans = [{"id": CH, "type": 0, "name": "general", "position": 0, "permission_overwrites": []}]
     d.role = {"id": GID, "name": "@everyone", "permissions": str(1 << 10 | 1 << 11 | 1 << 17), "position": 0, "color": 0, "hoist": False}
@@ -237,4 +242,15 @@ def sl(s):
     Clock.t += s
     if Clock.t > start + 80: news["id"] = "600000000000000009"
 C2.sleep = staticmethod(sl); r = d.settle(DM, "1", start + 200); ck("a reply is seen at once, 2 requests", r[1] == 1 and len(hist) == 2, hist)
+# --- typing before a message
+def types(text):
+    reset(); pace.typing = real_typing; shows = []; pace.typing(text, lambda: shows.append(Clock.slept)); return Clock.slept, shows
+runs = [types("x" * 100)[0] for _ in range(300)]; ck("20 words take 20 to 34.3 s, 35 to 60 words a minute", 19.9 < min(runs) < 23 and 31 < max(runs) < 34.4, (min(runs), max(runs)))
+s, shows = types("x" * 100); ck("typing... is shown from the start and never runs out", shows[0] == 0 and max(b - a for a, b in zip(shows, shows[1:] + [s])) <= 8, shows)
+ck("a long text stops at 60 s", types("x" * 1900)[0] == 60); s, shows = types("https://example.com/" + "x" * 300); ck("a pasted link is not typed", 2 <= s <= 4 and not shows, s)
+pace.time = time
+world(); r = run("send", DM, "hello there", "--yes"); ck("the message is typed, then sent", r[0] in (0, None) and d.typed == ["hello there"] and len(d.w) == 1, (r, d.typed, d.w))
+world(); d.pace.typing = lambda text, show: show(); r = run("send", DM, "hello there", "--yes"); ck("typing... goes to the same chat, before the message", [x[1] for x in d.w] == [f"/channels/{DM}/typing", f"/channels/{DM}/messages"], d.w)
+world(); c = state.config(); c["mode"] = "ask"; state._save("config.json", c); d.answer = "deny"; r = run("send", DM, "hello there", "--yes"); ck("after Deny nothing is typed", len(d.asked) == 1 and r[0] == 4 and not d.typed and not d.w, (r, d.typed))
+world(); run("chat", "start", DM); d.pace.typing = lambda text, show: state.chat_edit(DM, lambda x: None); r = run("send", DM, "hello there", "--yes"); ck("a chat stopped while typing sends nothing", r[0] == 4 and "stopped while" in r[1] and not d.w, (r, d.w))
 print("\nfailed:", bad)
