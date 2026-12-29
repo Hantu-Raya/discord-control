@@ -19,7 +19,7 @@ person = lambda i, n: {"id": i, "username": n, "global_name": n.title(), "avatar
 bad = []
 
 
-real_typing, real_history = d.pace.typing, d.history
+real_typing, real_history, real_settle, real_peek = d.pace.typing, d.history, d.settle, d.peek
 
 
 def world():
@@ -40,6 +40,7 @@ def world():
     d.asked, d.w, d.answer = [], [], "allow"
     d.pace.typing = lambda text, show: d.typed.append(text)  # no real waiting, tested on its own at the end
     d.typed = []
+    d.peek = lambda cid: ""
     d.rel = {SAM: (1, "sam"), KIM: (1, "kimmy")}
     d.box.approve = lambda v, seconds=120: d.asked.append(v) or d.answer
     d.chans = [{"id": CH, "type": 0, "name": "general", "position": 0, "permission_overwrites": []}]
@@ -309,6 +310,44 @@ state._save("tone.json", {}); run("tone", DM, "--yes"); run("tone", GRP, "--yes"
 aged(3); state.edit_file("tone.json", lambda x: x[DM].update(note="calls him bro")); r = run("brief", DM); ck("3 days old: learned again, new date in the file, the note stays", asked_ == [DM] and state.tones()[DM]["last_check"] == time.strftime("%Y-%m-%d") and state.tones()[DM]["note"] == "calls him bro", (asked_, r))
 aged(5); d.own_messages = lambda c, pages=4: (_ for _ in ()).throw(d.Fail("Discord is still indexing")); r = run("brief", DM); ck("cannot learn now: keeps the old tone, tries again next time", r[0] in (0, None) and "tone: usually" in r[1] and d.tone.old(state.tones()[DM]), r)
 d.own_messages, d.habits = keep_own, keep_habits
+if shutil.which("node"):
+    ask2 = {}; keep_js, d.js = d.js, lambda c: ask2.setdefault("peek", c) and "off"
+    real_peek("7"); d.js = keep_js
+    out = subprocess.run(["node", "-e", """let now=1000,subs=[];Date.now=()=>now;globalThis.phoenix={on:(_,f)=>subs.push(f),gateway:{messageCreate:1}};
+const L=%s,P=%s,o=[eval(P)];eval(L);o.push(eval(P));subs[0]({channel_id:'7',id:'70'});o.push(eval(P));now+=121000;o.push(eval(P));console.log(o.join())""" % (json.dumps(d.LISTEN), json.dumps(ask2["peek"]))], capture_output=True, text=True).stdout.strip()
+    ck("looking does not keep the listener awake", out == "off,on,on70,off", out)
+# --- they write B while the answer to A is typed
+A_, B_ = "900000000000000010", "900000000000000020"
+def talk():
+    world(); d.msgs = [msg(1)]; run("chat", "start", DM); d.w = []
+    state.chat_edit(DM, lambda x: {**x, "seen": A_, "newest": A_, "answering": A_}); d.msgs = [{**msg(1, text="A"), "id": A_}]
+def ref(k=-1): return (d.w[k][2].get("message_reference") or {}).get("message_id")
+talk(); r = run("send", DM, "answer to a", "--yes"); ck("nothing new: sent as a plain message", r[0] in (0, None) and ref() is None and "wrote again" not in r[1], (r, d.w))
+talk(); d.msgs.append({**msg(2, text="B"), "id": B_}); d.peek = lambda cid: B_; r = run("send", DM, "answer to a", "--yes"); ck("B came in: A is still answered, as a reply to A", r[0] in (0, None) and ref() == A_ and "answer it too" in r[1], (r, d.w))
+ck("B is still waiting to be read", state.chats()[DM]["seen"] == A_, state.chats()); d.peek = lambda cid: str(int(B_) + 5); r = run("send", DM, "more on a", "--yes"); ck("only the first message is marked", len(d.w) == 2 and ref() is None, d.w)
+talk(); d.msgs.append({**msg(2, text="B"), "id": B_}); d.peek = lambda cid: None; run("send", DM, "answer to a", "--yes"); ck("listener asleep: Discord is asked once instead", ref() == A_, d.w)
+talk(); d.msgs.append({**msg(2, ME, "me too"), "id": B_}); d.peek = lambda cid: B_; run("send", DM, "answer to a", "--yes"); ck("the user's own typing is not B", ref() is None, d.w)
+talk(); d.peek = lambda cid: (_ for _ in ()).throw(d.Fail("no")); r = run("send", DM, "answer to a", "--yes"); ck("cannot check: the answer still goes out", r[0] in (0, None) and len(d.w) == 1, r)
+talk(); d.settle = lambda cid, after, end: ([{**msg(2, text="B"), "id": B_}], 1); r = run("wait", DM); ck("wait shows B and answers belong to B now", "B" in r[1] and state.chats()[DM]["answering"] == B_ and state.chats()[DM]["seen"] == B_, (r, state.chats()))
+d.settle = real_settle
+# --- GIFs come from the user's favorites
+def field(n, v):
+    def num(x):
+        o = b""
+        while x > 127: o += bytes([x & 127 | 128]); x >>= 7
+        return o + bytes([x])
+    return num(n << 3) + num(v) if isinstance(v, int) else num(n << 3 | 2) + num(len(v)) + v
+def blob(*urls): return field(1, b"secret") + field(2, b"".join(field(1, field(1, u.encode()) + field(2, field(1, 2) + field(2, b"//x") + field(5, i + 1))) for i, u in enumerate(urls))) + field(6, b"other settings")
+CAT, OLD, UP, JUNK = "https://tenor.com/view/cat-%D0%BA%D0%BE%D1%82-crazy-gif-15157007072853320921", "https://klipy.com/gifs/sad-dog-2", "https://cdn.discordapp.com/attachments/1/2/paws-at-u-2.gif", "https://cdn.discordapp.com/attachments/1/2/ezgif.com-togif.gif"
+ck("favorites: newest first, a link with a query left out", d.tone.favorites(blob(OLD, CAT, UP, "https://x.com/a?to=evil")) == [UP, CAT, OLD], d.tone.favorites(blob(OLD, CAT, UP)))
+ck("a changed settings file gives no favorites, no crash", d.tone.favorites(b"\x12\xff\xff") == [] and d.tone.favorites(b"") == [])
+ck("names: readable, or left out", (d.tone.gif_name(CAT), d.tone.clear_name(UP), d.tone.clear_name(JUNK), d.tone.clear_name("https://gif.fxtwitter.com/tweet_video/HWEPJ1QakAAIVmy.webp")) == ("cat \u043a\u043e\u0442 crazy", "paws at u 2", "", ""), d.tone.clear_name(UP))
+def favs(): world(); d.sql = lambda q, *a: [{"h": blob(OLD, JUNK, CAT, UP).hex()}] if "settings.frecency" in q else []; state._save("tone.json", {DM: {"messages": 30, "last_check": time.strftime("%Y-%m-%d"), "gifs": [{"url": OLD, "times": 3}]}})
+favs(); r = run("gif", DM); ck("those sent here first, then the newest favorites", r[1].index(OLD) < r[1].index(UP) < r[1].index(CAT) and JUNK not in r[1] and "sent here 3x" in r[1], r)
+r = run("send", DM, "--gif", UP, "--yes"); ck("a favorite can be sent", r[0] in (0, None) and d.w[-1][2]["content"] == UP and not d.asked, (r, d.w))
+r = run("send", DM, "--gif", UP + "x", "--yes"); ck("an address that was not listed cannot", r[0] == 4 and len(d.w) == 1, r)
+favs(); r = run("gif", DM, "--find", "crazy cat"); ck("search looks in the favorites, without Discord", CAT in r[1] and UP not in r[1], r)
+r = run("gif", DM, "--find", "volcano"); ck("nothing fits: none, not something from the library", "none. Send no GIF" in r[1], r)
 # --- typing before a message
 def types(text):
     reset(); pace.typing = real_typing; shows = []; pace.typing(text, lambda: shows.append(Clock.slept)); return Clock.slept, shows

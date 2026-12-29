@@ -19,7 +19,7 @@ Everything that changes something needs `--yes`. `COMMAND --help` shows all opti
 | Who is blocked, and who no longer is | `blocked` asks Discord and updates the list |
 | Names and ids | `find NAME`, `channels SERVER`, `friends [--list]`, `user NAME` |
 | The user's own threads and posts | `threads [TARGET] [--waiting]` |
-| How the user writes, their GIFs | `tone TARGET [--check "draft"]` (the first time ask the user, then add `--yes`), `tone SERVER --server`, `gif TARGET [--when] [--find "mood"]` |
+| How the user writes, their GIFs | `tone TARGET [--check "draft"]` (the first time ask the user, then add `--yes`), `tone SERVER --server`, `gif TARGET [--find "words"] [--when]` from their favorites |
 
 ## Write
 

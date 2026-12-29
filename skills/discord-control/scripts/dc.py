@@ -1068,11 +1068,18 @@ def know_gifs(urls):
     state.edit_file("gifs.json", lambda d: d.update(urls=dict(sorted({**d.get("urls", {}), **{u: now for u in urls}}.items(), key=lambda x: -x[1])[:600])))
 
 
+def favorites():
+    """The user's favorite GIFs from the local file of the app. No request, and always as new as the app itself."""
+    r = sql("select hex(v) h from user_settings_proto where k='settings.frecency'")
+    return tone.favorites(bytes.fromhex(r[0]["h"])) if r else []
+
+
 def c_gif(a):
+    """The user's own favorites come first. The library is only for when they ask for something new."""
     c, _ = target(a.target)
-    if a.find:
-        if len(a.find) > 40 or not re.fullmatch(r"[\w' -]+", a.find) or state.has_private(cfg(), a.find):
-            raise Fail("search for a short mood or topic, like: laughing", 2)
+    if a.library:
+        if not a.find or len(a.find) > 40 or not re.fullmatch(r"[\w' -]+", a.find) or state.has_private(cfg(), a.find):
+            raise Fail("search for a short mood or topic, like: --library --find laughing", 2)
         hits = api("GET", "/gifs/search?" + urllib.parse.urlencode({"q": a.find, "media_format": "tinygif", "locale": "en-US"}))[1][:a.n]
         hits = [h for h in hits if tone.GIF.fullmatch(h.get("url") or "")]
         know_gifs([h["url"] for h in hits])
@@ -1080,8 +1087,9 @@ def c_gif(a):
             for h in hits:
                 print(f"{h['url']} | {safe(h.get('title') or tone.gif_name(h['url']))[:90]}")
         return
-    tone_allowed(a, c["id"], names().label(c))
-    learn_tone(c, a.refresh)
+    if a.when or not a.find:
+        tone_allowed(a, c["id"], names().label(c))
+        learn_tone(c, a.refresh)
     p = state.tones().get(c["id"], {})
     if a.when:
         msgs, skip = history(c["id"], 500), state.sent_ids()
@@ -1090,12 +1098,30 @@ def c_gif(a):
         for i in at:
             show(msgs[max(0, i - 3):i + 1], False)
         return
-    if not p.get("gifs"):
+    if not a.find and not p.get("gifs"):
         print("the user sends no GIFs here. Do not add one unless they ask.")
         return
-    print("GIFs the user sent here, most used first:")
-    for g in p["gifs"]:
-        print(f"{g['times']}x {g['url']} | {tone.gif_name(g['url'])}")
+    favs, used = favorites(), {g["url"]: g["times"] for g in p.get("gifs") or []}
+    named = {u: tone.clear_name(u) for u in favs}
+    # sent here and a favorite, then sent here, then the newest favorites
+    rows = sorted({**dict.fromkeys(used), **dict.fromkeys(favs)}, key=lambda u: (u not in used, u not in named, -used.get(u, 0)))
+    rows = [(u, named.get(u) or (tone.clear_name(u) if u in used else "")) for u in rows]
+    words = squash_words(a.find)
+    rows = [(u, n) for u, n in rows if n and not guard.suspicious(n) and (not words or any(w in n.casefold() for w in words))]
+    if words:
+        rows.sort(key=lambda r: -sum(w in r[1].casefold() for w in words))
+    print(f"the user's favorite GIFs ({len(favs)}, {sum(not n for n in named.values())} without a clear name left out)" + (f" that match {a.find!r}:" if words else ", those sent here first:"))
+    if not rows:
+        print("none. Send no GIF, or try another word. The library (--library) only if the user asks for something new.")
+        return
+    know_gifs([u for u, _ in rows[:a.n]])
+    with guard.Fence():
+        for u, n in rows[:a.n]:
+            print(f"{u} | {safe(n)}" + (f" | sent here {used[u]}x" if u in used else ""))
+
+
+def squash_words(text):
+    return [w for w in re.findall(r"[^\W_]{3,}", (text or "").casefold())]
 
 
 def tone_allowed(a, key, title):
@@ -1395,6 +1421,29 @@ def newest(cid):
     return js(f"(()=>{{const s=globalThis.__dcnew;if(!s)return '';s.until=Date.now()+120000;return s.ids.get({json.dumps(cid)})||''}})()")
 
 
+def peek(cid):
+    """The newest id the app saw, "" for none, None if the listener sleeps. Unlike newest(), it does not keep it awake."""
+    got = js(f"(()=>{{const s=globalThis.__dcnew;return s&&Date.now()<=s.until?'on'+(s.ids.get({json.dumps(cid)})||''):'off'}})()").strip('"')
+    return got[2:] if got.startswith("on") else None
+
+
+def overtaken(c, chat):
+    """The message this answer belongs to, if the other side wrote again while it was typed. Else None.
+
+    An answer is always finished and sent. It is then marked as a reply, so it does not look like the answer to the new message."""
+    mine = chat.get("answering")
+    if not mine or chat.get("marked") == mine:
+        return None
+    try:
+        now = peek(c["id"])
+        if now is not None and (not now or int(now) <= int(chat["newest"])):
+            return None  # nothing new, and Discord did not have to be asked
+        new = [m for m in history(c["id"], after=chat["seen"], cap=50) if m["author"]["id"] != me()]
+    except Fail:
+        return None  # better sent without the mark than not at all
+    return mine if new else None
+
+
 def settle(cid, after, end):
     """New messages once the other side has written and then paused, else whatever is new at `end`."""
     try:
@@ -1460,7 +1509,8 @@ def c_wait(a):
         chat, new = look(c, time.time() + min(max(a.timeout or 100, 5), 900))
         if new:
             show(new, True)
-            state.chat_edit(c["id"], lambda x: x and {**x, "seen": max(x["seen"], new[-1]["id"], key=int)})
+            theirs = [m["id"] for m in new if m["author"]["id"] != me()]
+            state.chat_edit(c["id"], lambda x: x and {**x, "seen": max(x["seen"], new[-1]["id"], key=int), "answering": theirs[-1] if theirs else x.get("answering")})
             print(f"NEXT: answer, then wait again. {chat['max'] - chat['sent']} replies left.")
         elif left(chat) > 0:
             print(f"KEEP WAITING: {span(left(chat))} of silence left. Run the same wait again now. The chat is not over.")
@@ -1503,7 +1553,8 @@ def c_chat(a):
         msgs, now = history(c["id"], 10), time.time()
         newest = msgs[-1]["id"] if msgs else "0"
         state.chat_edit(c["id"], lambda _: {"silence": sec, "max": a.max, "sent": 0, "notes": 0, "start": now, "active": now,
-                                           "polled": now, "seen": newest, "newest": newest, "first": newest})
+                                           "polled": now, "seen": newest, "newest": newest, "first": newest,
+                                           "answering": newest if msgs and msgs[-1]["author"]["id"] != me() else None})
         print(f"OPEN chat with {names().label(c)}: ends after {span(sec)} of silence or {a.max} replies")
         if msgs:
             show(msgs, True)
@@ -1630,7 +1681,7 @@ def c_send(a):
     if a.gif:
         if text or a.image:
             raise Fail("send a GIF on its own, as the user would", 2)
-        if not tone.GIF.fullmatch(a.gif) or a.gif not in state.known_gifs():
+        if not (tone.GIF.fullmatch(a.gif) or tone.FAVORITE.fullmatch(a.gif)) or a.gif not in state.known_gifs():
             raise Fail("NOT DONE. Only GIFs listed by the gif command can be sent.", 4)
         text = a.gif
     if not text.strip() and not a.image:
@@ -1669,7 +1720,9 @@ def c_send(a):
                            "reply": answered, "image": png, "file": file_card(name, len(data)) if data and not png else None, **({"gif": tone.gif_name(a.gif), "text": ""} if a.gif else {})})
     print("typing first, this takes up to a minute", file=sys.stderr, flush=True)
     pace.typing("" if a.gif else text, lambda: api("POST", f"/channels/{c['id']}/typing"))
-    payload = {"content": text, "tts": False}
+    payload, late = {"content": text, "tts": False}, None
+    if chat and not a.reply:
+        a.reply = late = overtaken(c, state.chats().get(c["id"]) or chat)
     if a.reply:
         payload["message_reference"] = {"channel_id": c["id"], "message_id": a.reply}
     if chat:  # the reply is counted before it goes out, so two agents cannot both use the last one
@@ -1685,7 +1738,10 @@ def c_send(a):
     state.record_sent(sent)
     print(f"sent {sent}")
     if chat:
-        chat = state.chat_edit(c["id"], lambda x: x and {**x, "newest": max(x["newest"], sent, key=int), "active": time.time(), "polled": time.time()})
+        chat = state.chat_edit(c["id"], lambda x: x and {**x, "newest": max(x["newest"], sent, key=int), "active": time.time(), "polled": time.time(),
+                                                           **({"marked": late} if late else {})})
+    if late:
+        print("They wrote again while you typed, so this was sent as a reply to the message it answers. Their new message comes with the next wait, answer it too.")
     if chat:
         n = chat["max"] - chat["sent"]
         print(f"NEXT: wait {c['id']}" if n > 1 or a.note else f"NEXT: wait {c['id']}. One reply left, make it a goodbye." if n else f"NEXT: chat stop {c['id']}")
@@ -2066,7 +2122,8 @@ def main():
     add("trust", c_trust, ("target", {"nargs": "?"}), ("how", {"nargs": "?", "choices": ["always", "ask"]}), yes=True,
         help="who gets messages without asking the user first. always: the user has to click")
     add("judge", c_judge, T, ("draft", {"nargs": "?"}), ("--told", {"help": "facts the user gave you for this draft"}), ("--incoming", {**ON, "help": "judge whether an answer is needed"}), N(12), help="prepare a check of a draft for a judge model")
-    add("gif", c_gif, T, ("--find", {"metavar": "MOOD", "help": "search Discord's GIF library"}), ("--when", ON), ("--refresh", ON), N(8), yes=True, help="GIFs the user likes in this chat, and when they send them")
+    add("gif", c_gif, T, ("--find", {"metavar": "WORDS", "help": "search the names of the user's favorites"}), ("--library", {**ON, "help": "search Discord's GIF library instead, only if the user asks"}), ("--when", ON), ("--refresh", ON), N(12), yes=True,
+        help="the user's favorite GIFs, those sent in this chat first")
     add("context", c_context, T, ("id", {**ID, "nargs": "?"}), N(11), ("--back", {"type": count, "default": 0, "help": "this many messages before it"}), ("--full", ON), FLAGGED, help="what was said around a message and what it answers")
     add("search", c_search, ("target", {"help": "a target, or dms for every DM"}), ("text", {"nargs": "?"}), ("--server", ON), ("--from", {"dest": "sender"}),
         ("--mentions", {}), ("--has", {"choices": "link image file video sound sticker embed poll snapshot".split()}), ("--ext", {}), ("--pinned", ON),
