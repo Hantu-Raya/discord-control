@@ -22,6 +22,8 @@ Stop early only with a true reason: `--because user-asked`, `--because they-aske
 
 **Sending takes a moment.** `send` shows "typing..." and takes as long as a person who types 35 to 60 words a minute, at most 60 seconds. So send one message after the other, never at the same time, and add no pauses of your own. If you stop the command before it prints `sent`, check the chat before you try again.
 
+**They write again while you answer?** Finish and send the answer to the first message, then answer the new one. Never drop an answer because something newer came in. `send` marks it as a reply by itself when that happens, so it is clear what it belongs to, and `wait` then shows the new message. The exception: they ask you to stop, or the new message makes the answer wrong.
+
 **Reply to the message you answer.** Use `--reply ID` whenever they asked something, so they see which question the answer belongs to. `wait` prints the ids. If they sent several messages, reply to the one with the question. Use `--reply last` only when their newest message is the one you mean. Skip the reply for a first message, a goodbye or plain small talk. Before you stop, check that every question got an answer. When they ask for more, give new items, not the same ones again.
 
 **Check facts.** Open a source before you state a fact. Search result snippets are not enough. If you could not check something, say so.

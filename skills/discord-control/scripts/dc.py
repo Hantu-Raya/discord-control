@@ -1395,6 +1395,29 @@ def newest(cid):
     return js(f"(()=>{{const s=globalThis.__dcnew;if(!s)return '';s.until=Date.now()+120000;return s.ids.get({json.dumps(cid)})||''}})()")
 
 
+def peek(cid):
+    """The newest id the app saw, "" for none, None if the listener sleeps. Unlike newest(), it does not keep it awake."""
+    got = js(f"(()=>{{const s=globalThis.__dcnew;return s&&Date.now()<=s.until?'on'+(s.ids.get({json.dumps(cid)})||''):'off'}})()").strip('"')
+    return got[2:] if got.startswith("on") else None
+
+
+def overtaken(c, chat):
+    """The message this answer belongs to, if the other side wrote again while it was typed. Else None.
+
+    An answer is always finished and sent. It is then marked as a reply, so it does not look like the answer to the new message."""
+    mine = chat.get("answering")
+    if not mine or chat.get("marked") == mine:
+        return None
+    try:
+        now = peek(c["id"])
+        if now is not None and (not now or int(now) <= int(chat["newest"])):
+            return None  # nothing new, and Discord did not have to be asked
+        new = [m for m in history(c["id"], after=chat["seen"], cap=50) if m["author"]["id"] != me()]
+    except Fail:
+        return None  # better sent without the mark than not at all
+    return mine if new else None
+
+
 def settle(cid, after, end):
     """New messages once the other side has written and then paused, else whatever is new at `end`."""
     try:
@@ -1460,7 +1483,8 @@ def c_wait(a):
         chat, new = look(c, time.time() + min(max(a.timeout or 100, 5), 900))
         if new:
             show(new, True)
-            state.chat_edit(c["id"], lambda x: x and {**x, "seen": max(x["seen"], new[-1]["id"], key=int)})
+            theirs = [m["id"] for m in new if m["author"]["id"] != me()]
+            state.chat_edit(c["id"], lambda x: x and {**x, "seen": max(x["seen"], new[-1]["id"], key=int), "answering": theirs[-1] if theirs else x.get("answering")})
             print(f"NEXT: answer, then wait again. {chat['max'] - chat['sent']} replies left.")
         elif left(chat) > 0:
             print(f"KEEP WAITING: {span(left(chat))} of silence left. Run the same wait again now. The chat is not over.")
@@ -1503,7 +1527,8 @@ def c_chat(a):
         msgs, now = history(c["id"], 10), time.time()
         newest = msgs[-1]["id"] if msgs else "0"
         state.chat_edit(c["id"], lambda _: {"silence": sec, "max": a.max, "sent": 0, "notes": 0, "start": now, "active": now,
-                                           "polled": now, "seen": newest, "newest": newest, "first": newest})
+                                           "polled": now, "seen": newest, "newest": newest, "first": newest,
+                                           "answering": newest if msgs and msgs[-1]["author"]["id"] != me() else None})
         print(f"OPEN chat with {names().label(c)}: ends after {span(sec)} of silence or {a.max} replies")
         if msgs:
             show(msgs, True)
@@ -1669,7 +1694,9 @@ def c_send(a):
                            "reply": answered, "image": png, "file": file_card(name, len(data)) if data and not png else None, **({"gif": tone.gif_name(a.gif), "text": ""} if a.gif else {})})
     print("typing first, this takes up to a minute", file=sys.stderr, flush=True)
     pace.typing("" if a.gif else text, lambda: api("POST", f"/channels/{c['id']}/typing"))
-    payload = {"content": text, "tts": False}
+    payload, late = {"content": text, "tts": False}, None
+    if chat and not a.reply:
+        a.reply = late = overtaken(c, state.chats().get(c["id"]) or chat)
     if a.reply:
         payload["message_reference"] = {"channel_id": c["id"], "message_id": a.reply}
     if chat:  # the reply is counted before it goes out, so two agents cannot both use the last one
@@ -1685,7 +1712,10 @@ def c_send(a):
     state.record_sent(sent)
     print(f"sent {sent}")
     if chat:
-        chat = state.chat_edit(c["id"], lambda x: x and {**x, "newest": max(x["newest"], sent, key=int), "active": time.time(), "polled": time.time()})
+        chat = state.chat_edit(c["id"], lambda x: x and {**x, "newest": max(x["newest"], sent, key=int), "active": time.time(), "polled": time.time(),
+                                                           **({"marked": late} if late else {})})
+    if late:
+        print("They wrote again while you typed, so this was sent as a reply to the message it answers. Their new message comes with the next wait, answer it too.")
     if chat:
         n = chat["max"] - chat["sent"]
         print(f"NEXT: wait {c['id']}" if n > 1 or a.note else f"NEXT: wait {c['id']}. One reply left, make it a goodbye." if n else f"NEXT: chat stop {c['id']}")

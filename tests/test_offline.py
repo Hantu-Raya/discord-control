@@ -19,7 +19,7 @@ person = lambda i, n: {"id": i, "username": n, "global_name": n.title(), "avatar
 bad = []
 
 
-real_typing, real_history = d.pace.typing, d.history
+real_typing, real_history, real_settle, real_peek = d.pace.typing, d.history, d.settle, d.peek
 
 
 def world():
@@ -40,6 +40,7 @@ def world():
     d.asked, d.w, d.answer = [], [], "allow"
     d.pace.typing = lambda text, show: d.typed.append(text)  # no real waiting, tested on its own at the end
     d.typed = []
+    d.peek = lambda cid: ""
     d.rel = {SAM: (1, "sam"), KIM: (1, "kimmy")}
     d.box.approve = lambda v, seconds=120: d.asked.append(v) or d.answer
     d.chans = [{"id": CH, "type": 0, "name": "general", "position": 0, "permission_overwrites": []}]
@@ -309,6 +310,26 @@ state._save("tone.json", {}); run("tone", DM, "--yes"); run("tone", GRP, "--yes"
 aged(3); state.edit_file("tone.json", lambda x: x[DM].update(note="calls him bro")); r = run("brief", DM); ck("3 days old: learned again, new date in the file, the note stays", asked_ == [DM] and state.tones()[DM]["last_check"] == time.strftime("%Y-%m-%d") and state.tones()[DM]["note"] == "calls him bro", (asked_, r))
 aged(5); d.own_messages = lambda c, pages=4: (_ for _ in ()).throw(d.Fail("Discord is still indexing")); r = run("brief", DM); ck("cannot learn now: keeps the old tone, tries again next time", r[0] in (0, None) and "tone: usually" in r[1] and d.tone.old(state.tones()[DM]), r)
 d.own_messages, d.habits = keep_own, keep_habits
+if shutil.which("node"):
+    ask2 = {}; keep_js, d.js = d.js, lambda c: ask2.setdefault("peek", c) and "off"
+    real_peek("7"); d.js = keep_js
+    out = subprocess.run(["node", "-e", """let now=1000,subs=[];Date.now=()=>now;globalThis.phoenix={on:(_,f)=>subs.push(f),gateway:{messageCreate:1}};
+const L=%s,P=%s,o=[eval(P)];eval(L);o.push(eval(P));subs[0]({channel_id:'7',id:'70'});o.push(eval(P));now+=121000;o.push(eval(P));console.log(o.join())""" % (json.dumps(d.LISTEN), json.dumps(ask2["peek"]))], capture_output=True, text=True).stdout.strip()
+    ck("looking does not keep the listener awake", out == "off,on,on70,off", out)
+# --- they write B while the answer to A is typed
+A_, B_ = "900000000000000010", "900000000000000020"
+def talk():
+    world(); d.msgs = [msg(1)]; run("chat", "start", DM); d.w = []
+    state.chat_edit(DM, lambda x: {**x, "seen": A_, "newest": A_, "answering": A_}); d.msgs = [{**msg(1, text="A"), "id": A_}]
+def ref(k=-1): return (d.w[k][2].get("message_reference") or {}).get("message_id")
+talk(); r = run("send", DM, "answer to a", "--yes"); ck("nothing new: sent as a plain message", r[0] in (0, None) and ref() is None and "wrote again" not in r[1], (r, d.w))
+talk(); d.msgs.append({**msg(2, text="B"), "id": B_}); d.peek = lambda cid: B_; r = run("send", DM, "answer to a", "--yes"); ck("B came in: A is still answered, as a reply to A", r[0] in (0, None) and ref() == A_ and "answer it too" in r[1], (r, d.w))
+ck("B is still waiting to be read", state.chats()[DM]["seen"] == A_, state.chats()); d.peek = lambda cid: str(int(B_) + 5); r = run("send", DM, "more on a", "--yes"); ck("only the first message is marked", len(d.w) == 2 and ref() is None, d.w)
+talk(); d.msgs.append({**msg(2, text="B"), "id": B_}); d.peek = lambda cid: None; run("send", DM, "answer to a", "--yes"); ck("listener asleep: Discord is asked once instead", ref() == A_, d.w)
+talk(); d.msgs.append({**msg(2, ME, "me too"), "id": B_}); d.peek = lambda cid: B_; run("send", DM, "answer to a", "--yes"); ck("the user's own typing is not B", ref() is None, d.w)
+talk(); d.peek = lambda cid: (_ for _ in ()).throw(d.Fail("no")); r = run("send", DM, "answer to a", "--yes"); ck("cannot check: the answer still goes out", r[0] in (0, None) and len(d.w) == 1, r)
+talk(); d.settle = lambda cid, after, end: ([{**msg(2, text="B"), "id": B_}], 1); r = run("wait", DM); ck("wait shows B and answers belong to B now", "B" in r[1] and state.chats()[DM]["answering"] == B_ and state.chats()[DM]["seen"] == B_, (r, state.chats()))
+d.settle = real_settle
 # --- typing before a message
 def types(text):
     reset(); pace.typing = real_typing; shows = []; pace.typing(text, lambda: shows.append(Clock.slept)); return Clock.slept, shows
