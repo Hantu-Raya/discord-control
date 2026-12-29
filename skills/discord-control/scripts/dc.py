@@ -231,6 +231,9 @@ class Names:
         self.nick = {j["user_id"]: j["nickname"] for j in rel if j.get("nickname")}
         self.friends = {j["user_id"] for j in rel if j["type"] == 1}
         self.blocked = {j["user_id"] for j in rel if j["type"] == 2}
+        for i, p in state.blocks(me())["people"].items():
+            if time.time() - p["at"] < 600:  # the cache can lag behind a change that was just made
+                (self.blocked.add if p["blocked"] else self.blocked.discard)(i)
         chans = got["chans"]
         self.users = {u["id"]: u for u in (json.loads(r["j"]) for r in got["users"])}
         self.chans = {}
@@ -580,7 +583,7 @@ def approve(a, what, detail="", c=None, why=(), look=None):
     """Every write passes here. The window needs the user's mouse; --yes is only the agent's word.
 
     look: how the window shows it. `soft` reasons go away for chats the user chose to remember, `why` never does."""
-    mode, why, soft = cfg()["mode"], list(why), []
+    mode, why, soft, always = cfg()["mode"], list(why), [], False
     if mode == "read":
         raise Fail("READ ONLY. The user chose this. Only they can change it, in the window that `setup` opens.", 4)
     if c:
@@ -598,10 +601,10 @@ def approve(a, what, detail="", c=None, why=(), look=None):
         elif not c["who"] or c["who"][0] not in names().friends:
             soft.append("this person is not on your friends list")
         if c["id"] in state.trusted_now(state.config()):
-            soft, mode = [], "friends"
+            soft, always = [], True
     if detail and state.has_private(cfg(), detail):
         why.append("it contains something you marked as private")
-    ask, both = mode == "ask" or not c or bool(why or soft), why + soft
+    ask, both = not always or bool(why), why + soft
     need_yes(a, guard.clean(what + (f": {detail!r}" if detail else ""))
              + ("\nA window will also ask the user" + (": " + "; ".join(both) if both else "") if ask else ""))
     if len(st().writes) >= 15:
@@ -615,12 +618,12 @@ def approve(a, what, detail="", c=None, why=(), look=None):
                 view["author"] = (view["name"], view["face"])
             if not why:
                 person_ = c["type"] == 1
-                view["remember"] = f"Don't ask me again for {view['name']}" if person_ else "Don't ask me again here for 1 hour"
+                view["remember"] = f"Always send to {view['name']} without asking" if person_ else "Don't ask me again here for 1 hour"
         else:
             view = {"ask": "Allow this?", **view, "text": (look or {}).get("text") or what[:1].upper() + what[1:], "detail": (look or {}).get("detail") or visible_text(detail)}
         if click(view) == "remember" and view.get("remember"):
             state.trust(c["id"], 0 if c["type"] == 1 else time.time() + 3600)
-            state.log_write(f"the user chose not to be asked again for {names().label(c)}" + ("" if c["type"] == 1 else " for 1 hour"))
+            state.log_write(f"the user chose {'always send' if c['type'] == 1 else 'no window for 1 hour'} for {names().label(c)}")
     st().writes.append([time.time(), c["id"] if c else "app"])
     st().save()
     state.log_write("allowed: " + re.sub(r"'[^']*'|\"[^\"]*\"", "'\u2026'", guard.clean(what))[:160])  # no message text; api() adds what really happened
@@ -632,17 +635,45 @@ def quoted(m):
 
 
 def c_trust(a):
-    """Chats the user chose not to be asked about. This can only remove them."""
-    now = state.trusted_now(state.config())
+    """Who gets messages without a window. Only the user's click adds someone, going back to asking needs none."""
+    conf = state.config()
+    now, asks = state.trusted_now(conf), conf.get("asks") or {}
+    label = lambda i: names().label(names().chans[i]) if i in names().chans else i
     if a.target:
-        c, _ = target(a.target)
-        state.trust(c["id"], None)
-        print(f"{names().label(c)}: will ask again")
+        c, _ = target(a.target, exact=True)
+        always = now.get(c["id"]) == 0
+        if a.how == "ask":
+            state.trust(c["id"], None, ask=True)
+            print(f"{label(c['id'])}: ask before send")
+        elif a.how == "always" and not always:
+            if cfg()["mode"] == "read":
+                raise Fail("READ ONLY. The user chose this. Only they can change it, in the window that `setup` opens.", 4)
+            if c["type"] != 1:
+                raise Fail("NOT DONE. Always send is for one person. In a group or channel the user can tick 1 hour in the window.", 2)
+            if c["who"] and c["who"][0] in names().blocked:
+                raise Fail("NOT DONE. The user blocked this person.", 4)
+            need_yes(a, f"always send to {label(c['id'])} without asking. A window will ask the user")
+            why = ["a message tried to give the agent orders in the last 30 minutes"] if st().taint else []
+            if not c["who"] or c["who"][0] not in names().friends:
+                why.append("this person is not on your friends list")
+            view = {k: v for k, v in chat_view(c).items() if k in ("name", "sub", "face")}
+            click({**view, "ask": f"Always send to {view['name']}?", "yes": "Always send", "why": why,
+                   "text": "Messages, edits, reactions and polls to them go out without this window until you change it back.\nFiles, links, private words and deleting still ask you."})
+            state.trust(c["id"], 0)
+            state.log_write(f"the user chose always send for {label(c['id'])}")
+            print(f"{label(c['id'])}: always send")
+        else:
+            print(f"{label(c['id'])}: " + ("always send" if always else f"sends without asking until {time.strftime('%H:%M', time.localtime(now[c['id']]))}" if c["id"] in now else "ask before send"))
         return
-    for cid, end in now.items():
-        c = names().chans.get(cid)
-        print(f"{cid} {names().label(c) if c else cid}" + (f" | until {time.strftime('%H:%M', time.localtime(end))}" if end else ""))
-    print("" if now else "none. The user adds a chat by ticking the box in the approval window", end="\n" if not now else "")
+    with guard.Fence():
+        for title, some in (("always send:", [i for i, end in now.items() if not end]), ("ask before send, set back by the user:", list(asks))):
+            print(title + ("" if some else " nobody"))
+            for i in some:
+                print(f"  {i} {label(i)}")
+        for i, end in now.items():
+            if end:
+                print(f"until {time.strftime('%H:%M', time.localtime(end))}: {i} {label(i)}")
+    print("everyone else: ask before send")
 
 
 def check_text(text, as_ai=False):
@@ -935,6 +966,7 @@ def c_brief(a):
     early = [m["id"] for m in theirs if m not in new and asks(m) and m["id"] not in answered]
     print((f"the user last wrote {when(mine[-1]):%Y-%m-%d %H:%M}, {len(new)} message(s) since" if mine else "the user wrote nothing in this stretch")
           + ("" if new else ". Nobody is waiting on them"))
+    more.scan_blocked()
     print(tone_line(c))
     if late:
         print(f"maybe questions since then: {len(late)}, marked ??")
@@ -978,6 +1010,7 @@ def waiting(chats, a, seen):
 def c_catchup(a):
     """DMs where someone else wrote last."""
     dms = sorted((c for c in names().chans.values() if c["type"] in (1, 3) and c["last"] and visible(c["id"])), key=lambda c: -int(c["last"]))
+    more.scan_blocked()
     waiting(dms, a, unread_state())
     print("Also check: mentions, and threads --waiting for the user's own threads.")
 
@@ -1045,6 +1078,7 @@ def c_gif(a):
             for h in hits:
                 print(f"{h['url']} | {safe(h.get('title') or tone.gif_name(h['url']))[:90]}")
         return
+    tone_allowed(a, c["id"], names().label(c))
     learn_tone(c, a.refresh)
     p = state.tones().get(c["id"], {})
     if a.when:
@@ -1062,21 +1096,35 @@ def c_gif(a):
         print(f"{g['times']}x {g['url']} | {tone.gif_name(g['url'])}")
 
 
+def tone_allowed(a, key, title):
+    """The user is asked before their past messages are read for a tone, once per chat. Later checks need no new question."""
+    p = state.tones().get(key)
+    if a.yes or (p and not p.get("skip")):
+        return
+    if p:
+        raise Fail("NOT DONE. The user did not want a tone for this chat. Do not ask again.", 4)
+    raise Fail(f"NOT DONE. There is no tone for {title} yet. Ask the user: may I look at your past messages there to learn how you write to them? "
+               f"If yes, add --yes. If no: tone {key.replace('server', '')} --skip" + (" --server" if key.startswith("server") else ""), 4)
+
+
 def learn_tone(c, refresh=False):
-    """-> (profile, where it comes from). Learned again after 14 days."""
+    """-> (profile, where it comes from). Learned again after tone.DAYS days."""
     saved, tries = state.tones(), []
     if c["id"]:
         tries.append((c["id"], {**c, "parts": [t["id"] for t in own_threads(c)]} if c["type"] in FORUM else c, "this chat"))
-    if c["guild"]:
+    if c["guild"] and (not c["id"] or not saved.get("server" + c["guild"], {"skip": 1}).get("skip")):  # a whole server only if the user agreed to that
         tries.append(("server" + c["guild"], {"id": None, "guild": c["guild"], "type": 0}, "this server"))
-    else:
-        tries.append(("all", None, "all DMs, because there is little from the user here"))
     for key, chat, where in tries:
         p = saved.get(key)
-        if not p or refresh or time.time() - p["learned"] > 14 * 86400:
-            own = own_messages(chat)
+        if not p or refresh or p.get("skip") or tone.old(p):
+            try:
+                own, kept = own_messages(chat), habits(chat)
+            except Fail:
+                if refresh or not p:
+                    raise
+                return p, where  # an old profile is better than none
             p = tone.learn([(when(m).timestamp(), m.get("content") or "") for m in own]) or {"messages": 0}
-            p.update(habits(chat), learned=int(time.time()))
+            p.update(kept, last_check=tone.today())  # the date of this check, read by tone.old
             if chat and not chat["id"]:
                 p["channels"] = dict(collections.Counter(m["channel_id"] for m in own).most_common(8))
             state.edit_file("tone.json", lambda d: d.update({key: {**p, "note": d.get(key, {}).get("note", "")}}))
@@ -1093,12 +1141,17 @@ def c_tone(a):
         state.edit_file("tone.json", lambda d: d.pop(key, None))
         print("forgotten")
         return
+    if a.skip:
+        state.edit_file("tone.json", lambda d: d.update({key: {"messages": 0, "skip": True, "note": d.get(key, {}).get("note", "")}}))
+        print("saved, no tone for this chat")
+        return
+    tone_allowed(a, key, title)
     if a.note:
         if len(a.note) > 200 or guard.suspicious(a.note):
             raise Fail("a note needs under 200 characters and only describes how the user writes", 2)
         click({"ask": f"Remember this about how you write in {title}?", "text": a.note})
         learn_tone(c)
-        state.edit_file("tone.json", lambda d: d.setdefault(key, {"messages": 0, "learned": 0}).update(note=guard.clean(a.note)))
+        state.edit_file("tone.json", lambda d: d.setdefault(key, {"messages": 0}).update(note=guard.clean(a.note)))
     p, where = learn_tone(c, a.refresh)
     note = state.tones().get(key, {}).get("note")
     if not p:
@@ -1118,12 +1171,18 @@ def c_tone(a):
 
 def tone_line(c):
     saved = state.tones()
+    for key, chat in ((c["id"], c), ("server" + (c["guild"] or ""), {"id": None, "guild": c["guild"], "type": 0})):
+        if key in saved and tone.old(saved[key]):  # only what the user already agreed to
+            learn_tone(chat)
+    saved = state.tones()
     note = saved.get(c["id"], {}).get("note")
     for key, extra in ((c["id"], ""), ("server" + (c["guild"] or ""), " (from the whole server)")):
         p = saved.get(key, {})
         if p.get("messages", 0) >= 15:
             return "tone: " + tone.describe(p) + extra + (f" | note by the user: {note}" if note else "")
-    return f"tone: not learned yet, run: tone {c['id']}" + (f" | note by the user: {note}" if note else "")
+    here = saved.get(c["id"])
+    return ("tone: the user did not want one here" if here and here.get("skip") else "tone: too few messages by the user here" if here else
+            f"tone: none yet. Ask the user if you may look at their past messages here to learn it, then: tone {c['id']} --yes, or --skip if not") + (f" | note by the user: {note}" if note else "")
 
 
 FORUM = (15, 16)
@@ -1564,6 +1623,8 @@ def file_card(name, size):
 def c_send(a):
     text = sys.stdin.read().strip() if a.text == "-" else a.text or ""
     c, _ = target(a.target, exact=True)
+    if c["type"] == 1 and c["who"] and c["who"][0] in names().blocked:
+        raise Fail("NOT DONE. The user blocked this person. Nothing is sent unless the user unblocks them.", 4)
     if a.gif:
         if text or a.image:
             raise Fail("send a GIF on its own, as the user would", 2)
@@ -1644,7 +1705,7 @@ def c_edit(a):
 def c_delete(a):
     c, _ = target(a.target, exact=True)
     m = own_message(c, a.id)
-    approve(a, f"permanently delete {m['content'][:200]!r} in {names().label(c)}", "", c, (),
+    approve(a, f"permanently delete {m['content'][:200]!r} in {names().label(c)}", "", c, ["it cannot be undone"],
             {"ask": "Delete your message for good?", "act": "delete", "text": m["content"] or "a file", "time": f"{when(m):%d %b at %H:%M}"})
     api("DELETE", f"/channels/{c['id']}/messages/{a.id}")
     print("deleted")
@@ -1994,15 +2055,16 @@ def main():
     add("catchup", c_catchup, ("--since", {"default": "24h"}), N(8), ("--each", {"type": count, "default": 12}), help="what the user missed: DMs where someone else wrote last")
     add("brief", c_brief, T, N(40), ("--since", {}), ("--full", ON), FLAGGED, help="everything needed to answer someone")
     add("tone", c_tone, T, ("--server", {**ON, "help": "the target is a server"}), ("--check", {"metavar": "DRAFT", "help": "compare a draft with how the user writes here"}), ("--refresh", ON), ("--note", {"help": "something the user told you about their tone, asks them"}),
-        ("--forget", ON), help="how the user writes in this chat")
+        ("--forget", ON), ("--skip", {**ON, "help": "the user does not want a tone here"}), yes=True, help="how the user writes in this chat")
     add("threads", c_threads, ("target", {"nargs": "?", "help": "a channel or forum, or nothing for all"}), ("--server", {**ON, "help": "the target is a server"}), ("--waiting", {**ON, "help": "show what others wrote after the user"}),
         ("--since", {"default": "14d"}), N(10), ("--each", {"type": count, "default": 10}), help="threads and forum posts the user started")
     add("limits", c_limits, ("target", {"nargs": "?"}), help="largest file and longest message, for the account or one chat")
     manage.register(add, Me())
     more.register(add, Me())
-    add("trust", c_trust, ("target", {"nargs": "?", "help": "ask again for this chat"}), help="chats the user is not asked about again")
+    add("trust", c_trust, ("target", {"nargs": "?"}), ("how", {"nargs": "?", "choices": ["always", "ask"]}), yes=True,
+        help="who gets messages without asking the user first. always: the user has to click")
     add("judge", c_judge, T, ("draft", {"nargs": "?"}), ("--told", {"help": "facts the user gave you for this draft"}), ("--incoming", {**ON, "help": "judge whether an answer is needed"}), N(12), help="prepare a check of a draft for a judge model")
-    add("gif", c_gif, T, ("--find", {"metavar": "MOOD", "help": "search Discord's GIF library"}), ("--when", ON), ("--refresh", ON), N(8), help="GIFs the user likes in this chat, and when they send them")
+    add("gif", c_gif, T, ("--find", {"metavar": "MOOD", "help": "search Discord's GIF library"}), ("--when", ON), ("--refresh", ON), N(8), yes=True, help="GIFs the user likes in this chat, and when they send them")
     add("context", c_context, T, ("id", {**ID, "nargs": "?"}), N(11), ("--back", {"type": count, "default": 0, "help": "this many messages before it"}), ("--full", ON), FLAGGED, help="what was said around a message and what it answers")
     add("search", c_search, ("target", {"help": "a target, or dms for every DM"}), ("text", {"nargs": "?"}), ("--server", ON), ("--from", {"dest": "sender"}),
         ("--mentions", {}), ("--has", {"choices": "link image file video sound sticker embed poll snapshot".split()}), ("--ext", {}), ("--pinned", ON),

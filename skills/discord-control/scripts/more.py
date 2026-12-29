@@ -5,6 +5,7 @@ A bot is only ever added by the user, on Discord's own page. This file never see
 import base64
 import datetime as dt
 import re
+import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
@@ -420,6 +421,83 @@ def c_invite(a):
     print("already a member" if server["id"] in x.names().guilds else "The user joins by opening the link themselves")
 
 
+# ---------- blocking ----------
+def relations():
+    """{user id: Discord's entry}, fresh from Discord. type 1 is a friend, 2 is blocked."""
+    return {r["id"]: r for r in x.api("GET", "/users/@me/relationships")[1]}
+
+
+def note_blocked(rel, by="Discord"):
+    return x.state.note_blocked(x.me(), {i: x.guard.name(r["user"]["username"]) for i, r in rel.items() if r["type"] == 2}, by)
+
+
+def scan_blocked():
+    """Once a day, with one request, so blocks the user made in Discord itself are known here too."""
+    if time.time() - x.state.blocks(x.me())["scanned"] < 86400:
+        return
+    try:
+        changed = note_blocked(relations())
+    except x.Fail:
+        return  # the next command tries again
+    if changed:
+        print(f"the block list changed, {sum(b for _, b in changed)} new and {sum(not b for _, b in changed)} unblocked. See it with: blocked")
+
+
+def c_block(a):
+    on, uid = a.cmd == "block", x.person(a.who)
+    if uid == x.me():
+        fail("that is the user", 2)
+    rel = relations()
+    note_blocked(rel)
+    had = rel.get(uid) or {}
+    if on == (had.get("type") == 2):
+        if on:
+            print("already blocked, nothing changed")
+            return
+        fail("NOT DONE. This person is not blocked.", 2)
+    user = had.get("user") or x.names().users.get(uid)
+    if not user:
+        user = x.api("GET", f"/users/{uid}/profile")[1]["user"]
+    name = x.guard.name(user.get("global_name") or user["username"])
+    look = {"name": name, "sub": f"@{x.guard.name(user['username'])}", "face": x.picture("avatars", uid, user.get("avatar"))}
+    if on:
+        g.change(a, f"block {name} ({uid})", {**look, "ask": "Block this person?", "yes": "Block", "act": "delete",
+                 "text": "They can no longer message you, and their messages are hidden. Discord does not tell them.\nYou still share servers and group chats."},
+                 ["they are on your friends list, and blocking removes them from it"] if had.get("type") == 1 else [])
+        x.api("PUT", f"/users/@me/relationships/{uid}", {"type": 2})
+        for i in x.state.trusted_now(x.state.config()):
+            if x.names().chans.get(i, {}).get("who") == [uid]:
+                x.state.trust(i, None)  # after an unblock the user is asked again
+    else:
+        g.change(a, f"unblock {name} ({uid})", {**look, "ask": "Unblock this person?", "yes": "Unblock",
+                 "text": "They can message you again. This does not make you friends again."})
+        # The same request removes a friend, so look again: the window may have been open for 2 minutes.
+        if (relations().get(uid) or {}).get("type") != 2:
+            fail("NOT DONE. This person is not blocked any more.", 2)
+        x.api("DELETE", f"/users/@me/relationships/{uid}")
+    rel = relations()
+    note_blocked(rel, "you, with this tool")
+    if on != ((rel.get(uid) or {}).get("type") == 2):
+        fail("Discord accepted it, but its list does not show the change yet. Run blocked in a minute, do not repeat this.")
+    print(("blocked " if on else "unblocked ") + uid)
+
+
+def c_blocked(a):
+    """Asks Discord every time, so the list is never older than this command."""
+    note_blocked(relations())
+    people = sorted(x.state.blocks(x.me())["people"].items(), key=lambda p: -p[1]["at"])
+    on, off = [p for p in people if p[1]["blocked"]], [p for p in people if not p[1]["blocked"]]
+    print(f"{len(on)} blocked, {len(off)} no longer blocked. Checked with Discord just now")
+    with x.guard.Fence():
+        for title, some in (("blocked:", on), ("no longer blocked:", off)):
+            if some:
+                print(title)
+            for i, p in some[:100]:
+                print(f"  {x.safe(p['name'])} {i} | noticed {dt.date.fromtimestamp(p['at'])}, changed by {'you in Discord' if p['by'] == 'Discord' else p['by']}")
+            if len(some) > 100:
+                print(f"  and {len(some) - 100} more")
+
+
 def register(add, dc):
     global x
     x = dc
@@ -427,6 +505,9 @@ def register(add, dc):
     num = {"type": int, "default": 10}
     add("bot", c_bot, ("action", {"choices": ["find", "check", "add", "list", "limit", "commands", "remove"]}), ("args", many), ("--can", {"help": "its rights, with commas"}),
         ("--channels", {"help": "where its commands work, or all"}), ("-n", num), yes=True, help="bots of a server: find, check, add, limit, remove")
+    add("block", c_block, ("who", {}), yes=True, help="block someone, asks the user every time")
+    add("unblock", c_block, ("who", {}), yes=True, help="unblock someone, asks the user every time")
+    add("blocked", c_blocked, help="who is blocked and who no longer is, checked with Discord")
     add("poll", c_poll, ("action", {"choices": ["send", "show", "end"]}), ("target", {}), ("args", {**many, "help": "question and answers, or a message id"}), ("--for", {"dest": "time"}), ("--multi", on), yes=True, help="polls")
     add("pin", c_pin, ("action", {"choices": ["list", "add", "remove"]}), ("target", {}), ("id", {"nargs": "?"}), ("-n", num), yes=True, help="pinned messages")
     add("thread", c_thread, ("action", {"choices": ["new", "close", "open"]}), ("target", {}), ("name", {"nargs": "?"}), ("--from", {"dest": "source"}), ("--text", {}), yes=True, help="start or close a thread or forum post")

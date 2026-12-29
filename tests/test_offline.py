@@ -19,7 +19,7 @@ person = lambda i, n: {"id": i, "username": n, "global_name": n.title(), "avatar
 bad = []
 
 
-real_typing = d.pace.typing
+real_typing, real_history = d.pace.typing, d.history
 
 
 def world():
@@ -33,13 +33,14 @@ def world():
                   {"k": GID.zfill(20) + ":" + CH.zfill(20), "n": "general", "t": 0, "r": None, "l": "1"}],
         "users": [{"j": json.dumps(person(SAM, "sam"))}, {"j": json.dumps(person(KIM, "kimmy"))}]} if e == d.LOAD else (_ for _ in ()).throw(AssertionError("BLOCKED " + e[:60]))
     d.sql = lambda *a: []
-    state._save("config.json", {"version": 1, "user": ME, "mode": "friends", "salt": "x", "exclude": [], "private": [], "trusted": {}})
-    for n in ("state.json", "locks.json", "chats.json", "pace.json"):
+    state._save("config.json", {"version": 1, "user": ME, "mode": "ask", "salt": "x", "exclude": [], "private": [], "trusted": {DM: 0}})
+    for n in ("state.json", "locks.json", "chats.json", "pace.json", "blocks.json", "tone.json"):
         with contextlib.suppress(OSError):
             os.remove(state.FOLDER / n)
     d.asked, d.w, d.answer = [], [], "allow"
     d.pace.typing = lambda text, show: d.typed.append(text)  # no real waiting, tested on its own at the end
     d.typed = []
+    d.rel = {SAM: (1, "sam"), KIM: (1, "kimmy")}
     d.box.approve = lambda v, seconds=120: d.asked.append(v) or d.answer
     d.chans = [{"id": CH, "type": 0, "name": "general", "position": 0, "permission_overwrites": []}]
     d.role = {"id": GID, "name": "@everyone", "permissions": str(1 << 10 | 1 << 11 | 1 << 17), "position": 0, "color": 0, "hoist": False}
@@ -48,6 +49,10 @@ def world():
     def api(meth, p, b=None, reason=None):
         if meth != "GET":
             d.w.append((meth, p, b, reason))
+            if "/relationships/" in p:
+                d.rel.pop(p.split("/")[-1], None)
+                if meth == "PUT":
+                    d.rel[p.split("/")[-1]] = (b["type"], "sam")
             if meth == "PUT" and "/permissions/" in p:
                 d.chans[0]["permission_overwrites"] = [{"id": GID, "type": 0, **{k: b[k] for k in ("allow", "deny")}}]
             return 200, {"id": str(900000000000000000 + len(d.w)), "name": "x"}
@@ -78,6 +83,8 @@ def world():
             else:
                 rows = rows[-int(a["limit"][0]):]
             return 200, rows[::-1]
+        if q == "/users/@me/relationships":
+            return 200, [{"id": i, "type": k, "user": person(i, n)} for i, (k, n) in d.rel.items()]
         if q == "/users/@me":
             return 200, {"id": ME, "premium_type": 0}
         if q == "/oauth2/authorize":
@@ -101,7 +108,7 @@ def run(*c):
             rc = x.code
         except Exception as x:
             rc = f"CRASH {x!r}"
-    d._st = None
+    d._st = d._names = None  # every command starts as a new program
     return rc, o.getvalue() + e.getvalue()
 
 
@@ -242,6 +249,60 @@ def sl(s):
     Clock.t += s
     if Clock.t > start + 80: news["id"] = "600000000000000009"
 C2.sleep = staticmethod(sl); r = d.settle(DM, "1", start + 200); ck("a reply is seen at once, 2 requests", r[1] == 1 and len(hist) == 2, hist)
+# --- always send or ask before send
+d.history = real_history
+def setting(): c = state.config(); return sorted(state.trusted_now(c)), sorted(c.get("asks") or {})
+def nobody(mode="ask"): world(); c = state.config(); c.update(trusted={}, mode=mode); state._save("config.json", c)
+pace.time = d.time = time
+nobody(); r = run("send", DM, "hello there", "--yes"); ck("a friend: asks before sending", len(d.asked) == 1 and len(d.w) == 1, (r, d.asked))
+nobody("friends"); r = run("send", DM, "hello there", "--yes"); ck("the old friends mode asks now too", len(d.asked) == 1, r)
+nobody(); r = run("trust", DM, "always"); ck("always send needs --yes", r[0] == 4 and not d.asked and setting() == ([], []), r)
+nobody(); d.answer = "deny"; r = run("trust", DM, "always", "--yes"); ck("always send: Deny changes nothing", r[0] == 4 and setting() == ([], []), r)
+nobody(); r = run("trust", DM, "always", "--yes"); ck("always send: one click", len(d.asked) == 1 and d.asked[0]["yes"] == "Always send" and setting() == ([DM], []), r)
+r = run("send", DM, "hello there", "--yes"); ck("then plain text goes out without a window", len(d.asked) == 1 and len(d.w) == 1, r)
+r = run("send", DM, "look https://example.com/x", "--yes"); ck("a link still asks", len(d.asked) == 2, (r, d.asked))
+r = run("trust"); ck("the list shows always send", "always send:\n  " + DM in r[1] and "everyone else: ask before send" in r[1], r)
+r = run("trust", DM, "ask"); ck("back to asking needs no window", len(d.asked) == 2 and setting() == ([], [DM]) and "ask before send" in r[1], r)
+r = run("trust"); ck("and the list keeps track of it", "set back by the user:\n  " + DM in r[1], r)
+world(); d.msgs = [msg(1, ME)]; r = run("delete", DM, M1, "--yes"); ck("deleting asks even with always send", len(d.asked) == 1, r)
+nobody(); r = run("trust", GRP, "always", "--yes"); ck("not for a group", r[0] == 2 and not d.asked, r)
+nobody("read"); r = run("trust", DM, "always", "--yes"); ck("not while read only", r[0] == 4 and not d.asked, r)
+world(); run("block", "@sam", "--yes"); run("unblock", "@sam", "--yes"); ck("blocking someone ends always send", setting()[0] == [], setting())
+# --- blocking people, and the list of who is blocked
+pace.time = time
+REL = "/users/@me/relationships/"
+def people(): return {k: v["blocked"] for k, v in state.blocks(ME)["people"].items()}
+world(); r = run("block", "@sam", "--yes"); ck("block asks, warns about a friend, then blocks", r[0] in (0, None) and d.w == [("PUT", REL + SAM, {"type": 2}, None)] and d.asked[0]["yes"] == "Block" and any("friend" in w for w in d.asked[0]["why"]) and people() == {SAM: True}, (r, d.w, d.asked))
+d.w, d.asked = [], []; r = run("block", "@sam", "--yes"); ck("already blocked: no window, no change", "already blocked" in r[1] and not d.w and not d.asked, r)
+r = run("send", DM, "hello there", "--yes"); ck("nothing is sent to a blocked person", r[0] == 4 and "blocked" in r[1] and not d.w and not d.typed, r)
+r = run("unblock", SAM, "--yes"); ck("unblock asks and keeps them on the list as not blocked", r[0] in (0, None) and d.w == [("DELETE", REL + SAM, None, None)] and d.asked[0]["yes"] == "Unblock" and people() == {SAM: False}, (r, d.w))
+world(); r = run("unblock", "@sam", "--yes"); ck("unblock never removes a friend", r[0] == 2 and "not blocked" in r[1] and not d.w and not d.asked, (r, d.w))
+world(); d.rel[SAM] = (2, "sam"); keep = d.box.approve
+def meanwhile(v, seconds=120): d.rel[SAM] = (1, "sam"); return "allow"
+d.box.approve = meanwhile; r = run("unblock", "@sam", "--yes"); ck("became a friend while the window was open: nothing removed", r[0] != 0 and not d.w, (r, d.w))
+world(); d.answer = "deny"; r = run("block", "@sam", "--yes"); ck("Deny blocks nobody", r[0] == 4 and not d.w and people() == {}, r)
+world(); r = run("block", "@sam"); ck("block needs --yes", r[0] == 4 and not d.asked and not d.w, r)
+world(); r = run("block", "me", "--yes"); ck("not yourself", r[0] == 2 and not d.w, r)
+world(); c = state.config(); c["mode"] = "read"; state._save("config.json", c); r = run("block", "@sam", "--yes"); ck("read only blocks nobody", r[0] == 4 and not d.w, r)
+world(); d.rel[STR] = (2, "spammer"); r = run("blocked"); ck("the scan finds people blocked in Discord", people() == {STR: True} and "1 blocked" in r[1] and STR in r[1] and not d.asked, r)
+del d.rel[STR]; r = run("blocked"); ck("the scan notices an unblock", people() == {STR: False} and "0 blocked" in r[1] and "no longer" in r[1], r)
+world(); d.msgs = [msg(1)]; d.rel[STR] = (2, "spammer"); r = run("brief", DM); ck("brief scans once a day", people() == {STR: True}, r)
+d.rel[KIM] = (2, "kimmy"); run("brief", DM); same = people() == {STR: True}; state.edit_file("blocks.json", lambda x: x[ME].update(scanned=0)); run("brief", DM); ck("not again on the same day, but the next", same and people() == {STR: True, KIM: True}, people())
+# --- the tone is learned again after 3 days
+world(); d.msgs = [msg(1)]; asked_ = []; keep_own, keep_habits = d.own_messages, d.habits
+d.own_messages = lambda c, pages=4: asked_.append(c["id"] if c else "all") or [msg(i, ME, "ok bro") for i in range(1, 31)]; d.habits = lambda c: {}
+def aged(days): asked_.clear(); state.edit_file("tone.json", lambda x: x.update({DM: {**x.get(DM, {}), "last_check": time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400)), "messages": 30}}))
+r = run("tone", DM); ck("no tone without asking the user first", r[0] == 4 and "may I look" in r[1] and not asked_, r)
+r = run("brief", DM); ck("brief tells the agent to ask", "Ask the user" in r[1] and not asked_, r)
+run("tone", DM, "--skip"); r = run("brief", DM); r2 = run("tone", DM); ck("after a no it is not asked again", "did not want" in r[1] and r2[0] == 4 and "Do not ask again" in r2[1] and not asked_, (r, r2))
+r = run("tone", DM, "--yes"); ck("after a yes it learns from this chat only", r[0] in (0, None) and asked_ == [DM] and list(state.tones()) == [DM], (r, asked_))
+run("tone", DM, "--skip"); asked_.clear(); run("tone", DM, "--yes"); ck("a no can become a yes later", asked_ == [DM] and state.tones()[DM]["messages"] == 30, state.tones())
+state._save("tone.json", {"server" + GID: {"messages": 30, "last_check": "2026-01-01"}}); asked_.clear(); run("brief", CH); ck("a server check never creates a channel tone", list(state.tones()) == ["server" + GID] and len(asked_) == 1, (state.tones().keys(), asked_))
+state._save("tone.json", {"server" + GID: {"messages": 0, "skip": True}}); asked_.clear(); run("tone", CH, "--yes"); ck("a no for the server stays a no", asked_ == [CH] and state.tones()["server" + GID].get("skip"), asked_)
+state._save("tone.json", {}); run("tone", DM, "--yes"); run("tone", GRP, "--yes"); ck("a group gets its own tone", sorted(state.tones()) == [DM, GRP], state.tones().keys()); aged(2); r = run("brief", DM); ck("2 days old: used as it is", not asked_ and "ago" not in r[1] and "tone: usually" in r[1], (asked_, r))
+aged(3); state.edit_file("tone.json", lambda x: x[DM].update(note="calls him bro")); r = run("brief", DM); ck("3 days old: learned again, new date in the file, the note stays", asked_ == [DM] and state.tones()[DM]["last_check"] == time.strftime("%Y-%m-%d") and state.tones()[DM]["note"] == "calls him bro", (asked_, r))
+aged(5); d.own_messages = lambda c, pages=4: (_ for _ in ()).throw(d.Fail("Discord is still indexing")); r = run("brief", DM); ck("cannot learn now: keeps the old tone, tries again next time", r[0] in (0, None) and "tone: usually" in r[1] and d.tone.old(state.tones()[DM]), r)
+d.own_messages, d.habits = keep_own, keep_habits
 # --- typing before a message
 def types(text):
     reset(); pace.typing = real_typing; shows = []; pace.typing(text, lambda: shows.append(Clock.slept)); return Clock.slept, shows
@@ -251,6 +312,6 @@ ck("a long text stops at 60 s", types("x" * 1900)[0] == 60); s, shows = types("h
 pace.time = time
 world(); r = run("send", DM, "hello there", "--yes"); ck("the message is typed, then sent", r[0] in (0, None) and d.typed == ["hello there"] and len(d.w) == 1, (r, d.typed, d.w))
 world(); d.pace.typing = lambda text, show: show(); r = run("send", DM, "hello there", "--yes"); ck("typing... goes to the same chat, before the message", [x[1] for x in d.w] == [f"/channels/{DM}/typing", f"/channels/{DM}/messages"], d.w)
-world(); c = state.config(); c["mode"] = "ask"; state._save("config.json", c); d.answer = "deny"; r = run("send", DM, "hello there", "--yes"); ck("after Deny nothing is typed", len(d.asked) == 1 and r[0] == 4 and not d.typed and not d.w, (r, d.typed))
+nobody(); d.answer = "deny"; r = run("send", DM, "hello there", "--yes"); ck("after Deny nothing is typed", len(d.asked) == 1 and r[0] == 4 and not d.typed and not d.w, (r, d.typed))
 world(); run("chat", "start", DM); d.pace.typing = lambda text, show: state.chat_edit(DM, lambda x: None); r = run("send", DM, "hello there", "--yes"); ck("a chat stopped while typing sends nothing", r[0] == 4 and "stopped while" in r[1] and not d.w, (r, d.w))
 print("\nfailed:", bad)

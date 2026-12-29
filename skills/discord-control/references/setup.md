@@ -32,7 +32,7 @@ Tell them a window is about to open, then run `setup`. The command waits up to 1
 
 | Question | Advice to give |
 |---|---|
-| What may the agent do? | **Read only** is the safe start and enough for summaries and drafts. **Ask me before every message or change** suits most people. **Message friends without asking me** suits chatting; everything outside friends' DMs still asks. |
+| What may the agent do? | **Read only** is the safe start and enough for summaries and drafts. **Ask me before every message or change** suits chatting. For a person they write to a lot, the user can tell you to always send. An older choice, messaging all friends without asking, now asks too. |
 | Words it must never send without asking | Real name, street, school, workplace. Tell them not to type these to you. The window stores them scrambled. |
 | Chats it must never read | Names or ids of private chats or whole servers. |
 
@@ -47,7 +47,7 @@ Do not ask what they typed. Do not fill in the window, and do not create or edit
 
 ## Later
 
-- To learn how they write, run `tone` for the two or three people they talk to most. It keeps patterns, not messages, in `tone.json`.
+- Ask if you may look at their past messages with the two or three people they talk to most, then run `tone @person --yes` for each. It keeps patterns, not messages, in `tone.json`.
 - To change anything, run `setup` again. The window shows their mode, excluded chats and the chats it no longer asks about, where they can untick them. Saved private words stay, and new ones are added.
 - To remove everything, they delete the folder `discord-control` in `%APPDATA%` on Windows, `~/Library/Application Support` on macOS or `~/.config` on Linux. It holds the settings, the tone patterns, GIF addresses, hashes of recently read text and `writes.log`.
 - A different Discord account needs its own setup.

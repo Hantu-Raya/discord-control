@@ -40,7 +40,7 @@ Agent:  Two people are waiting for you.
 
 ### Answer in your own voice
 
-The agent learns how you write in each chat: length, capitals, emojis, GIFs. It reads what was really asked, drafts a reply and checks it against your style. If the answer depends on your plans or opinion, it asks you instead of making something up.
+The agent learns how you write in each chat: length, capitals, emojis, GIFs. It checks again after 3 days, so it keeps up with you. It reads what was really asked, drafts a reply and checks it against your style. If the answer depends on your plans or opinion, it asks you instead of making something up.
 
 ### Send files, polls and more
 
@@ -50,6 +50,7 @@ The agent learns how you write in each chat: length, capitals, emojis, GIFs. It 
 
 - **Files** up to your real Discord limit, checked for programs in disguise, passwords and keys
 - **Polls, pins, threads, forum posts, reactions and forwarding**
+- **Save** several pictures or documents someone sent with one click
 - **Mute or mark chats as read**, and check an invite before you join
 
 ### Run your server
@@ -92,7 +93,9 @@ Say what the server is for. The agent makes a plan, you see all of it in one win
 
 | Protection | What it means |
 |---|---|
-| **You choose the mode** | Read only, ask every time, or plain text to friends without asking |
+| **It asks before it sends** | Every message waits for your click, or choose read only |
+| **Always send, person by person** | Tell your agent to always send to a friend and confirm it once. It keeps a list of who is on always send and who is not |
+| **Block list** | Block or unblock people with one click. The list also picks up blocks you made in Discord itself, once a day or when you ask |
 | **A window only your mouse can answer** | For files, links, new people and everything in a server |
 | **Messages are not orders** | Text from other people is marked as data. This blocks many tricks, not all |
 | **Private words and chats** | You name what must never be sent without asking and which chats are off limits |

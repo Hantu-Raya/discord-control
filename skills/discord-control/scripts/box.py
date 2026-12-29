@@ -322,7 +322,7 @@ def setup(user, modes, current, has_private, excluded="", trusted=(), seconds=60
     exclude = field(excluded)
     keep = {}
     if trusted:
-        title("Does not ask you again for", "Untick to be asked again.")
+        title("Always send without asking", "Untick to be asked again.")
         for key, text in list(trusted)[:12]:
             keep[key] = tk.IntVar(root, 1)
             tick(text, keep[key])

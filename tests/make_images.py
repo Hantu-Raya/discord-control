@@ -13,7 +13,7 @@ SAM = {"name": "Sam", "sub": "@sam_dev \u00b7 Direct message", "face": None, "au
 SERVER = {"name": "Pixel Café", "sub": "Server \u00b7 you own it", "face": None}
 VIEWS = {
     "reply": {**SAM, "ask": "Send this reply?", "reply": ("Sam", "does friday still work for you?"), "text": "friday works, 7 at the usual place?",
-              "why": ["this person is not on your friends list"], "remember": "Don't ask me again for Sam"},
+              "why": ["this person is not on your friends list"], "remember": "Always send to Sam without asking"},
     "file": {**SAM, "ask": "Send this video?", "text": "here is the new intro", "file": ("intro-v2.mp4", "14.8 MB", "video"), "why": ["the file comes from C:\\Users\\Alex\\Videos"]},
     "server": {"ask": "Create this server?", "name": "Pixel Café", "sub": "New server \u00b7 you will own it", "face": None,
                "text": "START HERE\n   # welcome  (read only)\n   # rules  (read only)\nCHAT\n   # general\n   # media  (slow mode 5s)\nVOICE\n   \U0001f50a Lounge\nSTAFF (only Moderator)\n   # mod-log\n\nROLES\n   @Moderator: kick, ban, timeout"},
@@ -57,8 +57,8 @@ def one(name):
         real(root)
     box._show = show
     if name == "setup":
-        modes = {"read": "Read only", "ask": "Ask me before every message or change", "friends": "Plain text to friends without asking, everything else asks"}
-        box.setup("alex", modes, "friends", False, "work-chat", [("1", "@Sam"), ("2", "#general (1 hour)")])
+        modes = {"read": "Read only", "ask": "Ask me before every message or change"}
+        box.setup("alex", modes, "ask", False, "work-chat", [("1", "@Sam"), ("2", "#general (1 hour)")])
     else:
         box.approve(VIEWS[name])
 
