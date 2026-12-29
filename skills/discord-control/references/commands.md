@@ -31,7 +31,7 @@ Everything that changes something needs `--yes`. `COMMAND --help` shows all opti
 | Pins | `pin list TARGET`, `pin add TARGET ID`, `pin remove TARGET ID` |
 | Thread or forum post | `thread new CHANNEL "name" [--from ID] [--text "first message"]`, `thread close THREAD`, `thread open THREAD` |
 | Forward to another chat | `forward FROM ID TO`. Only when the user named both chats |
-| Download a file someone sent | `save TARGET ID [--file 2]` |
+| Download files someone sent | `save TARGET ID`. Several of one kind, such as pictures or documents, in one window: `save TARGET ID --file all`, `--file 1 3`, or several message ids from one person. At most 10 |
 | Wait for one answer | `wait TARGET [--timeout 60]` returns as soon as they answer |
 
 ## The user's own app
