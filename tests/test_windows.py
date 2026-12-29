@@ -56,6 +56,11 @@ def keys(root):
 
 
 r = play([(1600, lambda w: click(find(w, "Allow")))]); ck("a click on Allow allows", r == "allow", r)
+r = play([(1600, lambda w: click(find(w, "Save")))], {**SHORT, "yes": "Save"}); ck("a window can name its button Save", r == "allow", r)
+r = play([(300, lambda w: click(find(w, "Save")))], {**SHORT, "yes": "Save"}); ck("Save also does nothing in the first second", r == "closed", r)
+MANY = {**SHORT, "yes": "Save", "files": ("40 pictures", [(f"photo{i}.png", "1.0 MB") for i in range(40)])}
+r = play([(1600, lambda w: click(find(w, "Save")))], MANY); ck("a long file list blocks Save until the end was seen", r == "closed", r)
+r = play([(1600, lambda w: click(find(w, "Save")))], {**MANY, "files": ("2 pictures", MANY["files"][1][:2])}); ck("a short file list can be saved", r == "allow", r)
 r = play([(1600, lambda w: click(find(w, "Deny")))]); ck("a click on Deny denies", r == "deny", r)
 r = play([(300, lambda w: click(find(w, "Allow")))]); ck("Allow does nothing in the first second", r == "closed", r)
 r = play([(1600, keys)]); ck("Enter and Space press nothing", r == "closed", r)

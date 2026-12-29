@@ -319,6 +319,12 @@ def clean_png(path, limit=8 << 20):
     return b"".join(out), size[0], size[1]
 
 
+def file_kind(name):
+    """Files of one kind can be saved together, everything else only with files of the same ending."""
+    end = name.rsplit(".", 1)[-1].lower()
+    return next((k for k, ends in KINDS.items() if end in ends), f".{end} file")
+
+
 def upload_host(url):
     u = urllib.parse.urlsplit(url)
     return u.scheme == "https" and u.port in (None, 443) and not u.username and (u.hostname or "").endswith(".storage.googleapis.com") \
@@ -383,6 +389,8 @@ def drop_links(d):
 # ---------- files the user sends ----------
 VIDEO, AUDIO = {"mp4", "mov", "webm", "mkv"}, {"mp3", "ogg", "wav", "m4a", "flac"}
 SENDABLE = VIDEO | AUDIO | {"png", "jpg", "jpeg", "gif", "webp", "pdf", "zip", "7z", "rar", "txt", "md", "csv", "log", "json", "vpk", "docx", "xlsx", "pptx"}
+KINDS = {"picture": {"png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "avif", "tiff"}, "video": VIDEO, "sound": AUDIO,
+         "document": {"pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf", "txt", "md", "csv"}, "archive": {"zip", "7z", "rar", "gz", "tgz"}}
 START = {"mp4": (4, b"ftyp"), "m4a": (4, b"ftyp"), "webm": (0, b"\x1aE\xdf\xa3"), "mkv": (0, b"\x1aE\xdf\xa3"), "ogg": (0, b"OggS"), "wav": (0, b"RIFF"),
          "flac": (0, b"fLaC")}
 

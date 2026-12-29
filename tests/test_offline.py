@@ -167,6 +167,35 @@ now+=119000;say('7','71');const awake=eval(N);now+=121000;say('7','72');
 const s=globalThis.__dcnew,asleep=s.ids.size;eval(L);say('7','73');const again=eval(N);
 console.log(JSON.stringify([one,got,awake,asleep,again,JSON.stringify([...s.ids]).includes('secret')]))""" % (json.dumps(d.LISTEN), json.dumps(ask["newest"]))], capture_output=True, text=True).stdout.strip()
     ck("one listener, only ids, asleep after 2 minutes, wakes again", out == '[1,"70","71",0,"73",false]', out)
+# --- saving files, with a pretend server and a pretend home folder
+import pathlib, tempfile
+real_home, real_open, home = pathlib.Path.home, d._open, pathlib.Path(tempfile.mkdtemp())
+pathlib.Path.home = classmethod(lambda cls: home)
+PNG_, PDF_, disk, got = b"\x89PNG\r\n\x1a\n" + b"x" * 50, b"%PDF-1.7 " + b"x" * 40, {}, []
+def web(req, timeout=0):
+    got.append(req.full_url); return contextlib.closing(io.BytesIO(disk[req.full_url]))
+def att(name, data, size=None):
+    url = f"https://cdn.discordapp.com/attachments/1/2/{len(disk)}-{name}"; disk[url] = data
+    return {"filename": name, "size": size or len(data), "url": url}
+def files_(n, *f, who=SAM):
+    return {**msg(n, who), "attachments": list(f)}
+M1, M2, M3, M4 = (str(600000000000000000 + n) for n in (1, 2, 3, 4))
+def fresh():
+    world(); d._open = web; got.clear(); d.msgs = [files_(1, att("a.png", PNG_), att("b.jpg", b"\xff\xd8\xff" + b"x" * 30), att("c.pdf", PDF_)), files_(2, att("a.png", PNG_)), files_(3, att("d.png", PNG_), who=ME),
+                                    files_(4, att("ok.png", PNG_), att("fake.png", b"MZ" + b"x" * 30))]
+def there(): return sorted(x.name for x in home.rglob("*") if x.is_file())
+fresh(); r = run("save", DM, M2); ck("one file: the button says Save", r[0] in (0, None) and d.asked[0]["yes"] == "Save" and d.asked[0]["ask"] == "Save this file?" and there() == ["a.png"], (r, there()))
+fresh(); r = run("save", DM, M1); ck("several files: the agent has to choose", r[0] == 2 and "--file all" in r[1] and not d.asked and not got, r)
+fresh(); r = run("save", DM, M1, "--file", "all"); ck("different kinds do not share a window", r[0] == 2 and "pictures, documents" in r[1] and not d.asked and not got, r)
+fresh(); r = run("save", DM, M1, "--file", "1", "2"); ck("two pictures, one window, nothing replaced", r[0] in (0, None) and len(d.asked) == 1 and d.asked[0]["ask"] == "Save these 2 pictures?" and [x[0] for x in d.asked[0]["files"][1]] == ["a.png", "b.jpg"]
+                                                          and there() == ["a (2).png", "a.png", "b.jpg"], (r, there()))
+fresh(); r = run("save", DM, M1, "--file", "4"); ck("a number that is not there", r[0] == 2 and not d.asked, r)
+fresh(); r = run("save", DM, M2, M3); ck("files from two people do not share a window", r[0] == 2 and "one person" in r[1] and not d.asked and not got, r)
+fresh(); d.msgs[2] = files_(3, att("d.png", PNG_)); r = run("save", DM, M2, M3); ck("pictures from two messages, one window", r[0] in (0, None) and len(d.asked) == 1 and "d.png" in there() and len(got) == 2, (r, there()))
+fresh(); d.answer = "deny"; r = run("save", DM, M1, "--file", "1", "2"); ck("Deny fetches nothing", r[0] == 4 and not got, r)
+fresh(); r = run("save", DM, M4, "--file", "all"); ck("a program named .png is left out, the good one is saved", r[0] == 4 and "saved 1 of 2" in r[1] and "ok.png" in there() and "fake.png" not in there(), (r, there()))
+fresh(); d.msgs[1]["attachments"].append(att("run.exe", b"MZ")); r = run("save", DM, M2, "--file", "all"); ck("a program stops everything before the window", r[0] == 4 and not d.asked and not got, r)
+pathlib.Path.home, d._open = real_home, real_open
 # --- pacing with a pretend clock
 real_time = time
 class Clock:

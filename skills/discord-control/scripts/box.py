@@ -193,6 +193,12 @@ def _message(tk, root, box, v):
         tk.Label(col, image=root.preview, bg=back, bd=0).pack(anchor="w", pady=(6, 0))
     if v.get("file"):
         _file(tk, col, *v["file"])
+    if v.get("files"):  # several at once: every name can be read before the button works
+        title, rows = v["files"]
+        out, card = look.card(tk, col, BG, LINE, 12, 8)
+        out.pack(anchor="w", pady=(6, 0))
+        _label(tk, card, title, 11, HEAD, True).pack(anchor="w", pady=(0, 4))
+        tests.append(_body(tk, root, card, "\n".join(f"{name}  \u00b7  {info}" for name, info in rows), "#5197ed", 10, wide=46))
     if v.get("emoji"):
         out, e = look.card(tk, col, "#2b2e52", BLUE, 8, 3)
         out.pack(anchor="w", pady=(6, 0))
@@ -201,9 +207,9 @@ def _message(tk, root, box, v):
 
 
 def approve(v, seconds=120):
-    """-> "allow", "remember", "deny", "closed" or "timeout". Only a mouse click on Allow approves.
+    """-> "allow", "remember", "deny", "closed" or "timeout". Only a mouse click on the approving button approves.
 
-    v: ask, name, sub, face, why, remember, and for a message: author, text, reply, old, gif, image, emoji, act."""
+    v: ask, yes (the approving button, "Allow" if missing), name, sub, face, why, remember, and for a message: author, text, reply, old, gif, image, emoji, act."""
     tk, root = _root("Discord assistant")
     answer = []
     tk.Frame(root, bg=BG, width=WIDE, height=1).pack()  # every window has at least this width
@@ -253,7 +259,8 @@ def approve(v, seconds=120):
         root.destroy()
 
     color = RED if v.get("act") == "delete" else GREEN
-    allow = look.Button(tk, foot, "Allow", color, lambda: done("allow"), enabled=False)
+    yes = v.get("yes") or "Allow"
+    allow = look.Button(tk, foot, yes, color, lambda: done("allow"), enabled=False)
     allow.pack(side="right", padx=(8, 0))
     look.Button(tk, foot, "Deny", GREY, lambda: done("deny")).pack(side="right")
     root.bind("<Escape>", lambda _: done("closed"))
@@ -268,7 +275,7 @@ def approve(v, seconds=120):
         # A short delay, so a click meant for another window cannot approve this one.
         if full and time.time() - start >= 1 and not allow.enabled:
             allow.set(color, True)
-        left.config(text=f"Closes in {n}s" if full or time.time() - start < 1 else "Scroll to the end to allow")
+        left.config(text=f"Closes in {n}s" if full or time.time() - start < 1 else f"Scroll to the end to {yes.lower()}")
         root.after(200, tick)
 
     tick()
