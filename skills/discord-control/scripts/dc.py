@@ -228,6 +228,8 @@ class Names:
         self.guilds = {str(int(r["k"])): guard.clean(r["n"]) for r in got["guilds"]}
         self.boost = {str(int(r["k"])): r["b"] or 0 for r in got["guilds"]}
         rel = [json.loads(r["j"]) for r in got["rel"]]
+        for j in rel:  # someone added or blocked while Discord runs has only "id", the same number
+            j.setdefault("user_id", j["id"] if "id" in j else None)
         self.nick = {j["user_id"]: j["nickname"] for j in rel if j.get("nickname")}
         self.friends = {j["user_id"] for j in rel if j["type"] == 1}
         self.blocked = {j["user_id"] for j in rel if j["type"] == 2}
