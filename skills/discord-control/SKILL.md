@@ -21,6 +21,7 @@ Run `python <skill folder>/scripts/dc.py COMMAND` (`python3` outside Windows). *
 | A poll, pin, thread, forward, mute, mark as read, invite check | [references/commands.md](references/commands.md) |
 | You to hold a whole chat for them | [references/chatting.md](references/chatting.md) |
 | A server set up, copied or changed, a bot added, someone moderated, a group chat | [references/server.md](references/server.md) |
+| A meme or joke you do not get | `meme "words"`. `read` and `brief` explain up to three by themselves |
 | Someone blocked or unblocked, or "who did I block?" | `block @person --yes`, `unblock @person --yes`, `blocked` |
 | Help with a scam, a strange message or a hacked account | [references/threats.md](references/threats.md) |
 | Anything else | [references/commands.md](references/commands.md) lists every command |

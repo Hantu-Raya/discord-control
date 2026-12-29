@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import box  # noqa: E402
 import guard  # noqa: E402
 import manage  # noqa: E402
+import memes  # noqa: E402
 import more  # noqa: E402
 import pace  # noqa: E402
 import state  # noqa: E402
@@ -518,6 +519,11 @@ def show(msgs, ids=False, full=False, flagged=False, mark=None, open_=()):
             print(("> " if m["id"] == mark else "?? " if m["id"] in open_ else "") + f"{t:%H:%M} " + (f"{m['id']} " if ids else "")
                   + (f"{n}: " if n != last else "  ") + text)
             last = n
+    known = memes.inside("\n".join(m.get("content") or "" for m in msgs[-40:] if m["id"] not in hide))
+    if known:
+        print("memes in this talk:")
+        for m in known:
+            print("  " + memes.line(m, False))
 
 
 # ---------- approval ----------
@@ -1107,9 +1113,11 @@ def c_gif(a):
     rows = sorted({**dict.fromkeys(used), **dict.fromkeys(favs)}, key=lambda u: (u not in used, u not in named, -used.get(u, 0)))
     rows = [(u, named.get(u) or (tone.clear_name(u) if u in used else "")) for u in rows]
     words = squash_words(a.find)
-    rows = [(u, n) for u, n in rows if n and not guard.suspicious(n) and (not words or any(w in n.casefold() for w in words))]
+    what = {u: (memes.inside(n, 1, talk=False) or [None])[0] for u, n in rows if n}
+    about = lambda u, n: (n + " " + (memes.line(what[u]) if what[u] else "")).casefold()  # a GIF is also found by what its meme means
+    rows = [(u, n) for u, n in rows if n and not guard.suspicious(n) and (not words or any(w in about(u, n) for w in words))]
     if words:
-        rows.sort(key=lambda r: -sum(w in r[1].casefold() for w in words))
+        rows.sort(key=lambda r: -sum((w in about(*r)) + (w in r[1].casefold()) for w in words))
     print(f"the user's favorite GIFs ({len(favs)}, {sum(not n for n in named.values())} without a clear name left out)" + (f" that match {a.find!r}:" if words else ", those sent here first:"))
     if not rows:
         print("none. Send no GIF, or try another word. The library (--library) only if the user asks for something new.")
@@ -1117,7 +1125,15 @@ def c_gif(a):
     know_gifs([u for u, _ in rows[:a.n]])
     with guard.Fence():
         for u, n in rows[:a.n]:
-            print(f"{u} | {safe(n)}" + (f" | sent here {used[u]}x" if u in used else ""))
+            print(f"{u} | {safe(n)}" + (f" | sent here {used[u]}x" if u in used else "") + (f" | {memes.line(what[u], False)}" if what[u] else ""))
+
+
+def c_meme(a):
+    got = memes.find(a.words, a.n)
+    if not got:
+        print("not in the dictionary. Say so, or look it up on the web. Do not guess what it means.")
+    for m in got:
+        print(memes.line(m) + " " + m["url"])
 
 
 def squash_words(text):
@@ -2122,6 +2138,7 @@ def main():
     add("trust", c_trust, ("target", {"nargs": "?"}), ("how", {"nargs": "?", "choices": ["always", "ask"]}), yes=True,
         help="who gets messages without asking the user first. always: the user has to click")
     add("judge", c_judge, T, ("draft", {"nargs": "?"}), ("--told", {"help": "facts the user gave you for this draft"}), ("--incoming", {**ON, "help": "judge whether an answer is needed"}), N(12), help="prepare a check of a draft for a judge model")
+    add("meme", c_meme, ("words", {}), N(5), help="what a meme means and when to use it")
     add("gif", c_gif, T, ("--find", {"metavar": "WORDS", "help": "search the names of the user's favorites"}), ("--library", {**ON, "help": "search Discord's GIF library instead, only if the user asks"}), ("--when", ON), ("--refresh", ON), N(12), yes=True,
         help="the user's favorite GIFs, those sent in this chat first")
     add("context", c_context, T, ("id", {**ID, "nargs": "?"}), N(11), ("--back", {"type": count, "default": 0, "help": "this many messages before it"}), ("--full", ON), FLAGGED, help="what was said around a message and what it answers")
