@@ -268,6 +268,12 @@ world(); d.msgs = [msg(1, ME)]; r = run("delete", DM, M1, "--yes"); ck("deleting
 nobody(); r = run("trust", GRP, "always", "--yes"); ck("not for a group", r[0] == 2 and not d.asked, r)
 nobody("read"); r = run("trust", DM, "always", "--yes"); ck("not while read only", r[0] == 4 and not d.asked, r)
 world(); run("block", "@sam", "--yes"); run("unblock", "@sam", "--yes"); ck("blocking someone ends always send", setting()[0] == [], setting())
+# --- Discord stores someone who was just added or blocked without user_id
+world(); full = d.wait_js
+def fresh_rows(e, *a, **k):
+    got_ = full(e, *a, **k); got_["rel"] = [{"j": json.dumps({"id": SAM, "type": 1, "since": "x"})}, {"j": json.dumps({"id": KIM, "type": 2, "since": "x"})}]; return got_
+d.wait_js = fresh_rows; r = run("trust"); ck("a new friend does not break every command", r[0] in (0, None) and "everyone else: ask" in r[1], r)
+n_ = d.names(); ck("new friends and blocks are known", n_.friends == {SAM} and n_.blocked == {KIM}, (n_.friends, n_.blocked))
 # --- blocking people, and the list of who is blocked
 pace.time = time
 REL = "/users/@me/relationships/"
