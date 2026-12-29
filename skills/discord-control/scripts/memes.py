@@ -16,11 +16,16 @@ def plain(text):
 
 
 @functools.lru_cache(maxsize=None)
-def load():
+def book():
     try:
-        return json.loads(FILE.read_text(encoding="utf-8"))["memes"]
+        d = json.loads(FILE.read_text(encoding="utf-8"))
+        return d["memes"], frozenset(d.get("ordinary", ()))
     except (OSError, ValueError, KeyError):
-        return []
+        return [], frozenset()
+
+
+def load():
+    return book()[0]
 
 
 @functools.lru_cache(maxsize=None)
@@ -39,7 +44,7 @@ def phrases():
 def inside(text, most=3, talk=True):
     """The memes a text mentions, the longest phrase first. talk: skip short phrases like "sad dog", people also say them normally."""
     t, found = f" {plain(text)} ", []
-    for p in sorted((p for p in phrases() if f" {p} " in t and (not talk or len(p) >= 9 or " " not in p)), key=len, reverse=True):
+    for p in sorted((p for p in phrases() if f" {p} " in t and (not talk or (p not in book()[1] and (len(p) >= 9 or " " not in p)))), key=len, reverse=True):
         if phrases()[p] not in found:
             found.append(phrases()[p])
     return found[:most]

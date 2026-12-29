@@ -350,17 +350,21 @@ favs(); r = run("gif", DM, "--find", "crazy cat"); ck("search looks in the favor
 r = run("gif", DM, "--find", "volcano"); ck("nothing fits: none, not something from the library", "none. Send no GIF" in r[1], r)
 # --- the meme dictionary
 mm = d.memes; real_file = mm.FILE; mm.FILE = pathlib.Path(tempfile.mkdtemp()) / "memes.json"
-def book(*m): mm.FILE.write_text(json.dumps({"memes": list(m)}), encoding="utf-8"); mm.load.cache_clear(); mm.phrases.cache_clear()
+def book(*m, ordinary=()): mm.FILE.write_text(json.dumps({"memes": list(m), "ordinary": list(ordinary)}), encoding="utf-8"); mm.book.cache_clear(); mm.phrases.cache_clear()
 meme = lambda name, means, use, say, tone="fine": {"name": name, "year": "2026", "means": means, "use": use, "moods": ["funny"], "say": say, "tone": tone, "url": "https://knowyourmeme.com/memes/x"}
 book(meme("Sad Dog", "A dog that looks sad.", "when someone lost again", ["sad dog"]), meme("Evil Levy", "A villain chess player.", "when someone is crushed at chess", ["evil levy", "chess"]), meme("Bad One", "Something awful.", "for nothing", ["very bad thing"], "avoid"))
 r = run("meme", "evil levy"); ck("a meme is explained", r[0] in (0, None) and r[1].startswith("Evil Levy (2026): A villain"), r)
 r = run("meme", "zzz"); ck("an unknown meme is not guessed", "Do not guess" in r[1], r)
 world(); d.msgs = [msg(1, text="bro got EVIL LEVY'd, i mean evil levy"), msg(2, text="i like chess")]; r = run("read", DM); ck("reading explains the memes in it, not normal words", "memes in this talk:\n  Evil Levy" in r[1] and r[1].count("(2026)") == 1, r)
 world(); d.msgs = [msg(1, text="nothing special")]; r = run("read", DM); ck("no meme, no extra line", "memes in" not in r[1], r)
+book(meme("Home Alone Face", "A shocked boy.", "when shocked", ["home alone"]), ordinary=["home alone"]); world(); d.msgs = [msg(1, text="im home alone today")]; r = run("read", DM); ck("ordinary words are no meme", "memes in" not in r[1] and mm.find("home alone"), r)
+book(meme("Sad Dog", "A dog that looks sad.", "when someone lost again", ["sad dog"]), meme("Bad One", "Something awful.", "for nothing", ["very bad thing"], "avoid"))
 favs(); r = run("gif", DM, "--find", "lost again"); ck("a favorite is found by the moment its meme fits", OLD in r[1] and "A dog that looks sad" in r[1] and UP not in r[1], r)
 ck("memes to avoid say so", "never send it" in mm.line(mm.find("very bad thing")[0]))
-mm.FILE = mm.FILE.with_name("gone.json"); mm.load.cache_clear(); mm.phrases.cache_clear(); world(); d.msgs = [msg(1)]; r = run("read", DM); ck("no dictionary: everything still works", r[0] in (0, None), r)
-mm.FILE = real_file; mm.load.cache_clear(); mm.phrases.cache_clear()
+mm.FILE = mm.FILE.with_name("gone.json"); mm.book.cache_clear(); mm.phrases.cache_clear(); world(); d.msgs = [msg(1)]; r = run("read", DM); ck("no dictionary: everything still works", r[0] in (0, None), r)
+mm.FILE = real_file; mm.book.cache_clear(); mm.phrases.cache_clear()
+B_ook = mm.load(); ck("the shared dictionary is complete and clean", len(B_ook) > 500 and len({m["url"] for m in B_ook}) == len(B_ook) and all(set(m) == {"name", "year", "means", "use", "moods", "say", "tone", "url"} and m["year"] in ("2025", "2026") and m["tone"] in ("fine", "edgy")
+    and m["means"] and m["url"].startswith("https://knowyourmeme.com/memes/") and not d.guard.suspicious(m["means"] + " " + m["use"]) for m in B_ook), [m["name"] for m in B_ook if d.guard.suspicious(m["means"] + " " + m["use"]) or m["year"] not in ("2025", "2026")][:5])
 # --- typing before a message
 def types(text):
     reset(); pace.typing = real_typing; shows = []; pace.typing(text, lambda: shows.append(Clock.slept)); return Clock.slept, shows
