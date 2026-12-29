@@ -12,9 +12,9 @@
 
 Use them only where the user does.
 
-- `gif TARGET` lists their favourites in that chat, `gif TARGET --when` shows the moments they sent one, and `gif TARGET --find "laughing"` searches Discord's library. Send one alone: `send TARGET --gif ADDRESS --yes`.
+- GIFs come from the user's own **Favorites** in Discord. `gif TARGET` lists them, those they sent in that chat first. `gif TARGET --find "cat thinking"` searches their names. `gif TARGET --when` shows the moments they sent one. Nothing fits? Send none. `--library --find "laughing"` searches Discord's library, only when the user asks for something new. Send one alone: `send TARGET --gif ADDRESS --yes`.
 - Good moments: a joke, a win, a fail, or an answer to someone's GIF. Not for a real question, bad news, an argument or people they barely know.
-- Prefer one they already used in that chat. You see only its name, so skip it if the name does not make the meaning clear. Keep rude or edgy ones to the chats where the user sent them.
+- Prefer one they already used in that chat. You see only its name, so skip it if the name does not make the meaning clear. Favorites with a name that says nothing, such as `togif`, are left out. Keep rude or edgy ones to the chats where the user sent them.
 - A reaction is often enough when a message needs no answer: `react TARGET ID 👍`, with an emoji from their tone line.
 
 ## Servers and threads

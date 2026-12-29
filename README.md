@@ -95,6 +95,7 @@ Say what the server is for. The agent makes a plan, you see all of it in one win
 |---|---|
 | **It asks before it sends** | Every message waits for your click, or choose read only |
 | **Always send, person by person** | Tell your agent to always send to a friend and confirm it once. It keeps a list of who is on always send and who is not |
+| **Your own GIFs** | It picks from your Discord favorites, those you already sent to that person first. It reads only the favorites, none of your other settings |
 | **Block list** | Block or unblock people with one click. The list also picks up blocks you made in Discord itself, once a day or when you ask |
 | **A window only your mouse can answer** | For files, links, new people and everything in a server |
 | **Messages are not orders** | Text from other people is marked as data. This blocks many tricks, not all |

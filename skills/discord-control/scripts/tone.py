@@ -2,6 +2,7 @@
 import re
 import statistics
 import time
+import urllib.parse
 from collections import Counter
 
 # Only these words may be stored, so no names, places or topics end up in the file.
@@ -30,6 +31,52 @@ DENIES_AI = re.compile(
 GIF = re.compile(r"https://(?:www\.)?(?:klipy\.com/gifs|tenor\.com/view|giphy\.com/gifs)/[\w-]{1,200}(?![\w/?#%])", re.I)
 
 
+# An address from the user's own favorites: a plain file or page, no query, so nothing can be hidden in it.
+FAVORITE = re.compile(r"https://[\w.-]+/[\w./%~+-]{1,250}")
+_JUNK = re.compile(r"(?i)\b(ezgif|togif|com|gif|gifs|maker|converter|convert|video|to|image|img|optimi[sz]e|resize|crop|download|untitled|output|final|unknown|medium|tenor|\d+)\b")
+
+
+def favorites(blob):
+    """The addresses of the user's favorite GIFs, newest first, out of Discord's settings file. Every other setting in it is skipped."""
+    def fields(b):
+        at = 0
+
+        def number():
+            nonlocal at
+            n = shift = 0
+            while True:
+                x = b[at]
+                at += 1
+                n |= (x & 127) << shift
+                if x < 128:
+                    return n
+                shift += 7
+        while at < len(b):
+            tag = number()
+            kind = tag & 7
+            if kind == 0:
+                yield tag >> 3, number()
+                continue
+            size = number() if kind == 2 else {1: 8, 5: 4}[kind]
+            yield tag >> 3, b[at:at + size]
+            at += size
+    out = {}
+    try:
+        for part in (v for n, v in fields(blob) if n == 2):
+            for entry in (dict(fields(v)) for n, v in fields(part) if n == 1):
+                out[entry[1].decode()] = dict(fields(entry.get(2, b""))).get(5, 0)
+    except (IndexError, KeyError, ValueError, TypeError, AttributeError):
+        return []  # Discord changed the file
+    return [u for u in sorted(out, key=lambda u: -out[u]) if FAVORITE.fullmatch(u)]
+
+
+def clear_name(url):
+    """The name if it says something, else "". An agent cannot see the picture, so a name like togif tells it nothing."""
+    name = gif_name(url)
+    rest = [w for w in _JUNK.sub(" ", name).split() if len(w) > 2 and w.isalpha() and re.search("[aeiouy]", w, re.I) and not re.search("[a-z][A-Z].*[A-Z]", w)]
+    return name if rest else ""
+
+
 DAYS = 3  # people change how they write, so a profile is learned again after this
 
 
@@ -43,7 +90,7 @@ def old(p):
 
 
 def gif_name(url):
-    return re.sub(r"[-_]+", " ", re.sub(r"-gif-\d+$|-\d{6,}$", "", url.rsplit("/", 1)[-1])).strip()[:60]
+    return re.sub(r"[-_]+", " ", re.sub(r"(?i)\.(gif|webp|png|mp4|avif)$|-gif-\d+$|-\d{6,}$", "", urllib.parse.unquote(url.rsplit("/", 1)[-1]))).strip()[:60]
 
 
 def habits(gifs, reactions, others):

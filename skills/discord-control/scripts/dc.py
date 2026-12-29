@@ -1068,11 +1068,18 @@ def know_gifs(urls):
     state.edit_file("gifs.json", lambda d: d.update(urls=dict(sorted({**d.get("urls", {}), **{u: now for u in urls}}.items(), key=lambda x: -x[1])[:600])))
 
 
+def favorites():
+    """The user's favorite GIFs from the local file of the app. No request, and always as new as the app itself."""
+    r = sql("select hex(v) h from user_settings_proto where k='settings.frecency'")
+    return tone.favorites(bytes.fromhex(r[0]["h"])) if r else []
+
+
 def c_gif(a):
+    """The user's own favorites come first. The library is only for when they ask for something new."""
     c, _ = target(a.target)
-    if a.find:
-        if len(a.find) > 40 or not re.fullmatch(r"[\w' -]+", a.find) or state.has_private(cfg(), a.find):
-            raise Fail("search for a short mood or topic, like: laughing", 2)
+    if a.library:
+        if not a.find or len(a.find) > 40 or not re.fullmatch(r"[\w' -]+", a.find) or state.has_private(cfg(), a.find):
+            raise Fail("search for a short mood or topic, like: --library --find laughing", 2)
         hits = api("GET", "/gifs/search?" + urllib.parse.urlencode({"q": a.find, "media_format": "tinygif", "locale": "en-US"}))[1][:a.n]
         hits = [h for h in hits if tone.GIF.fullmatch(h.get("url") or "")]
         know_gifs([h["url"] for h in hits])
@@ -1080,8 +1087,9 @@ def c_gif(a):
             for h in hits:
                 print(f"{h['url']} | {safe(h.get('title') or tone.gif_name(h['url']))[:90]}")
         return
-    tone_allowed(a, c["id"], names().label(c))
-    learn_tone(c, a.refresh)
+    if a.when or not a.find:
+        tone_allowed(a, c["id"], names().label(c))
+        learn_tone(c, a.refresh)
     p = state.tones().get(c["id"], {})
     if a.when:
         msgs, skip = history(c["id"], 500), state.sent_ids()
@@ -1090,12 +1098,30 @@ def c_gif(a):
         for i in at:
             show(msgs[max(0, i - 3):i + 1], False)
         return
-    if not p.get("gifs"):
+    if not a.find and not p.get("gifs"):
         print("the user sends no GIFs here. Do not add one unless they ask.")
         return
-    print("GIFs the user sent here, most used first:")
-    for g in p["gifs"]:
-        print(f"{g['times']}x {g['url']} | {tone.gif_name(g['url'])}")
+    favs, used = favorites(), {g["url"]: g["times"] for g in p.get("gifs") or []}
+    named = {u: tone.clear_name(u) for u in favs}
+    # sent here and a favorite, then sent here, then the newest favorites
+    rows = sorted({**dict.fromkeys(used), **dict.fromkeys(favs)}, key=lambda u: (u not in used, u not in named, -used.get(u, 0)))
+    rows = [(u, named.get(u) or (tone.clear_name(u) if u in used else "")) for u in rows]
+    words = squash_words(a.find)
+    rows = [(u, n) for u, n in rows if n and not guard.suspicious(n) and (not words or any(w in n.casefold() for w in words))]
+    if words:
+        rows.sort(key=lambda r: -sum(w in r[1].casefold() for w in words))
+    print(f"the user's favorite GIFs ({len(favs)}, {sum(not n for n in named.values())} without a clear name left out)" + (f" that match {a.find!r}:" if words else ", those sent here first:"))
+    if not rows:
+        print("none. Send no GIF, or try another word. The library (--library) only if the user asks for something new.")
+        return
+    know_gifs([u for u, _ in rows[:a.n]])
+    with guard.Fence():
+        for u, n in rows[:a.n]:
+            print(f"{u} | {safe(n)}" + (f" | sent here {used[u]}x" if u in used else ""))
+
+
+def squash_words(text):
+    return [w for w in re.findall(r"[^\W_]{3,}", (text or "").casefold())]
 
 
 def tone_allowed(a, key, title):
@@ -1655,7 +1681,7 @@ def c_send(a):
     if a.gif:
         if text or a.image:
             raise Fail("send a GIF on its own, as the user would", 2)
-        if not tone.GIF.fullmatch(a.gif) or a.gif not in state.known_gifs():
+        if not (tone.GIF.fullmatch(a.gif) or tone.FAVORITE.fullmatch(a.gif)) or a.gif not in state.known_gifs():
             raise Fail("NOT DONE. Only GIFs listed by the gif command can be sent.", 4)
         text = a.gif
     if not text.strip() and not a.image:
@@ -2096,7 +2122,8 @@ def main():
     add("trust", c_trust, ("target", {"nargs": "?"}), ("how", {"nargs": "?", "choices": ["always", "ask"]}), yes=True,
         help="who gets messages without asking the user first. always: the user has to click")
     add("judge", c_judge, T, ("draft", {"nargs": "?"}), ("--told", {"help": "facts the user gave you for this draft"}), ("--incoming", {**ON, "help": "judge whether an answer is needed"}), N(12), help="prepare a check of a draft for a judge model")
-    add("gif", c_gif, T, ("--find", {"metavar": "MOOD", "help": "search Discord's GIF library"}), ("--when", ON), ("--refresh", ON), N(8), yes=True, help="GIFs the user likes in this chat, and when they send them")
+    add("gif", c_gif, T, ("--find", {"metavar": "WORDS", "help": "search the names of the user's favorites"}), ("--library", {**ON, "help": "search Discord's GIF library instead, only if the user asks"}), ("--when", ON), ("--refresh", ON), N(12), yes=True,
+        help="the user's favorite GIFs, those sent in this chat first")
     add("context", c_context, T, ("id", {**ID, "nargs": "?"}), N(11), ("--back", {"type": count, "default": 0, "help": "this many messages before it"}), ("--full", ON), FLAGGED, help="what was said around a message and what it answers")
     add("search", c_search, ("target", {"help": "a target, or dms for every DM"}), ("text", {"nargs": "?"}), ("--server", ON), ("--from", {"dest": "sender"}),
         ("--mentions", {}), ("--has", {"choices": "link image file video sound sticker embed poll snapshot".split()}), ("--ext", {}), ("--pinned", ON),

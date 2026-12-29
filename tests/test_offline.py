@@ -330,6 +330,24 @@ talk(); d.msgs.append({**msg(2, ME, "me too"), "id": B_}); d.peek = lambda cid: 
 talk(); d.peek = lambda cid: (_ for _ in ()).throw(d.Fail("no")); r = run("send", DM, "answer to a", "--yes"); ck("cannot check: the answer still goes out", r[0] in (0, None) and len(d.w) == 1, r)
 talk(); d.settle = lambda cid, after, end: ([{**msg(2, text="B"), "id": B_}], 1); r = run("wait", DM); ck("wait shows B and answers belong to B now", "B" in r[1] and state.chats()[DM]["answering"] == B_ and state.chats()[DM]["seen"] == B_, (r, state.chats()))
 d.settle = real_settle
+# --- GIFs come from the user's favorites
+def field(n, v):
+    def num(x):
+        o = b""
+        while x > 127: o += bytes([x & 127 | 128]); x >>= 7
+        return o + bytes([x])
+    return num(n << 3) + num(v) if isinstance(v, int) else num(n << 3 | 2) + num(len(v)) + v
+def blob(*urls): return field(1, b"secret") + field(2, b"".join(field(1, field(1, u.encode()) + field(2, field(1, 2) + field(2, b"//x") + field(5, i + 1))) for i, u in enumerate(urls))) + field(6, b"other settings")
+CAT, OLD, UP, JUNK = "https://tenor.com/view/cat-%D0%BA%D0%BE%D1%82-crazy-gif-15157007072853320921", "https://klipy.com/gifs/sad-dog-2", "https://cdn.discordapp.com/attachments/1/2/paws-at-u-2.gif", "https://cdn.discordapp.com/attachments/1/2/ezgif.com-togif.gif"
+ck("favorites: newest first, a link with a query left out", d.tone.favorites(blob(OLD, CAT, UP, "https://x.com/a?to=evil")) == [UP, CAT, OLD], d.tone.favorites(blob(OLD, CAT, UP)))
+ck("a changed settings file gives no favorites, no crash", d.tone.favorites(b"\x12\xff\xff") == [] and d.tone.favorites(b"") == [])
+ck("names: readable, or left out", (d.tone.gif_name(CAT), d.tone.clear_name(UP), d.tone.clear_name(JUNK), d.tone.clear_name("https://gif.fxtwitter.com/tweet_video/HWEPJ1QakAAIVmy.webp")) == ("cat \u043a\u043e\u0442 crazy", "paws at u 2", "", ""), d.tone.clear_name(UP))
+def favs(): world(); d.sql = lambda q, *a: [{"h": blob(OLD, JUNK, CAT, UP).hex()}] if "settings.frecency" in q else []; state._save("tone.json", {DM: {"messages": 30, "last_check": time.strftime("%Y-%m-%d"), "gifs": [{"url": OLD, "times": 3}]}})
+favs(); r = run("gif", DM); ck("those sent here first, then the newest favorites", r[1].index(OLD) < r[1].index(UP) < r[1].index(CAT) and JUNK not in r[1] and "sent here 3x" in r[1], r)
+r = run("send", DM, "--gif", UP, "--yes"); ck("a favorite can be sent", r[0] in (0, None) and d.w[-1][2]["content"] == UP and not d.asked, (r, d.w))
+r = run("send", DM, "--gif", UP + "x", "--yes"); ck("an address that was not listed cannot", r[0] == 4 and len(d.w) == 1, r)
+favs(); r = run("gif", DM, "--find", "crazy cat"); ck("search looks in the favorites, without Discord", CAT in r[1] and UP not in r[1], r)
+r = run("gif", DM, "--find", "volcano"); ck("nothing fits: none, not something from the library", "none. Send no GIF" in r[1], r)
 # --- typing before a message
 def types(text):
     reset(); pace.typing = real_typing; shows = []; pace.typing(text, lambda: shows.append(Clock.slept)); return Clock.slept, shows
