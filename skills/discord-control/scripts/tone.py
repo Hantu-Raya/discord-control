@@ -1,6 +1,7 @@
 """How the user writes in one chat. Only patterns are kept, never their messages."""
 import re
 import statistics
+import time
 from collections import Counter
 
 # Only these words may be stored, so no names, places or topics end up in the file.
@@ -27,6 +28,18 @@ DENIES_AI = re.compile(
     r"|\b(no|not) (ai|bot)\b.{0,20}\b(here|involved|used|writing)\b|\b(i'?m|i am) (a )?(real|actual) (person|human)\b|\b(i'?m|i am) (a )?human\b(?!\s+\w)", re.I)
 # Only whole GIF pages, no query: nothing can be hidden in the address.
 GIF = re.compile(r"https://(?:www\.)?(?:klipy\.com/gifs|tenor\.com/view|giphy\.com/gifs)/[\w-]{1,200}(?![\w/?#%])", re.I)
+
+
+DAYS = 3  # people change how they write, so a profile is learned again after this
+
+
+def today():
+    return time.strftime("%Y-%m-%d")
+
+
+def old(p):
+    """The date is in the file and compared here, so no agent has to work it out. No date means an older file: learn again."""
+    return not p.get("skip") and p.get("last_check", "") <= time.strftime("%Y-%m-%d", time.localtime(time.time() - DAYS * 86400))
 
 
 def gif_name(url):

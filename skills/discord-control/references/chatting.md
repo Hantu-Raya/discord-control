@@ -39,6 +39,6 @@ Stop at once if the user says so. Afterwards, give the `CLOSED` line and report 
 
 ## Pictures, videos and files
 
-`send TARGET ["text"] --file PATH`, up to 20 MB without Nitro, more with Nitro or in boosted servers (`limits TARGET` shows it). Send a file that fits as it is, do not compress it. The user always sees the file in a window first, even in a remembered chat. Programs, settings files, and files that look like they hold keys or passwords are refused: do not rename or move a file to get around that. Hidden data is removed from PNG and JPG pictures only; for other files the window warns when it finds a stored place. Never use `api` to upload.
+`send TARGET ["text"] --file PATH`, up to 20 MB without Nitro, more with Nitro or in boosted servers (`limits TARGET` shows it). Send a file that fits as it is, do not compress it. The user always sees the file in a window first, even for someone on always send. Programs, settings files, and files that look like they hold keys or passwords are refused: do not rename or move a file to get around that. Hidden data is removed from PNG and JPG pictures only; for other files the window warns when it finds a stored place. Never use `api` to upload.
 
 Send a file only when the user asked for it or agreed to take picture requests in this chat. If the other person asks for a picture, make it with an image tool if you have one, never from the user's own files, and refuse pictures of real people. Never send a screenshot unless the user named it.

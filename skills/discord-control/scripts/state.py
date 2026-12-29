@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 HOUR = 3600
-MODES = {"read": "Read only", "ask": "Ask me before every message or change", "friends": "Message friends without asking me"}
+MODES = {"read": "Read only", "ask": "Ask me before every message or change"}
 
 
 def folder():
@@ -76,6 +76,8 @@ def _lock():
 
 def config():
     c = _load("config.json")
+    if c.get("mode") == "friends":  # an older choice that sent to every friend. Now the user picks each person
+        c["mode"] = "ask"
     return c if c.get("mode") in MODES and c.get("user") and c.get("salt") else None
 
 
@@ -84,7 +86,7 @@ def save_config(user, mode, private, exclude, keep=None):
     words = [w.strip() for w in private if storable(w)]
     old = (keep or {}).get("private", [])
     _save("config.json", {"version": 1, "user": user, "mode": mode, "salt": salt, "exclude": sorted(set(exclude)),
-                          "private": sorted(set(old) | {_hash(salt, _words(w)) for w in words}), "trusted": trusted_now(keep)})
+                          "private": sorted(set(old) | {_hash(salt, _words(w)) for w in words}), "trusted": trusted_now(keep), "asks": (keep or {}).get("asks") or {}})
 
 
 def trusted_now(c):
@@ -92,13 +94,16 @@ def trusted_now(c):
     return {k: t for k, t in ((c or {}).get("trusted") or {}).items() if not t or t > time.time()}
 
 
-def trust(chat, until):
-    """until None removes it"""
+def trust(chat, until, ask=False):
+    """until: 0 always sends, a time sends until then, None asks again. ask: list it as "ask before send" even if it was not trusted"""
     def change(d):
-        x = trusted_now(d)
-        x.pop(chat, None)
+        x, asks = trusted_now(d), d.setdefault("asks", {})
+        had = x.pop(chat, None)
         if until is not None:
             x[chat] = until
+            asks.pop(chat, None)
+        elif had == 0 or ask:  # keep track of who was set back
+            asks[chat] = int(time.time())
         d["trusted"] = x
     edit_file("config.json", change)
 
@@ -209,6 +214,31 @@ def sent_ids():
 
 def known_gifs():
     return _load("gifs.json").get("urls", {})
+
+
+def blocks(user):
+    """{"scanned": time, "people": {id: {name, blocked, at, by}}} for one account. People who were unblocked stay on it."""
+    return {"scanned": 0, "people": {}, **_load("blocks.json").get(user, {})}
+
+
+def note_blocked(user, now, by="Discord"):
+    """now: {id: name} of everyone Discord lists as blocked. -> [(name, blocked)] that changed since the last scan."""
+    changed = []
+
+    def edit(d):
+        mine = d.setdefault(user, {})
+        people = mine.setdefault("people", {})
+        for i, name in now.items():
+            if not people.get(i, {}).get("blocked"):
+                people[i] = {"name": name, "blocked": True, "at": int(time.time()), "by": by}
+                changed.append((name, True))
+        for i, p in people.items():
+            if p["blocked"] and i not in now:
+                p.update(blocked=False, at=int(time.time()), by=by)
+                changed.append((p["name"], False))
+        mine["scanned"] = int(time.time())
+    edit_file("blocks.json", edit)
+    return changed
 
 
 def tones():

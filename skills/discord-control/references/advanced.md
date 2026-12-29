@@ -73,6 +73,6 @@ While `wait` or an open chat runs, the script adds one listener to the app that 
 - **Confirmed with sending blocked:** all approval rules, limits, excluded chats, private words and the approval window.
 - **Reached Discord but not completed:** `send --reply`, `delete`, `react --remove`. The same kinds of request were tested against a channel that does not exist.
 - **Real clicks:** Allow and Deny both work in the approval window. `send --image` (now `--file`) delivered a PNG to a friend's DM. Videos and other files are only tested against a stand-in for Discord's upload.
-- **Used for real:** `save` downloaded a JPG after the user's click, and "Don't ask me again" let later messages to that person through without a window. Exports made with `read --out` leave out file links unless the user approves `--with-links`.
+- **Used for real:** `save` downloaded a JPG after the user's click, and the tick for one person, now called "Always send", let later messages through without a window. Exports made with `read --out` leave out file links unless the user approves `--with-links`.
 - **Not sent for real yet:** a GIF with `send --gif`.
 - **Not tested:** whether `open --message` scrolls to the message, voice actions, turning plugins on or off, macOS and Linux.

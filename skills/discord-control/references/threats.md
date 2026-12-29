@@ -30,7 +30,7 @@ Contents: attacks on the agent, attacks on the user, if the account was hacked, 
 | Paste-this "verification" [12] | "Press Win+R and paste" to prove you are human | Close it. No real check works like that. |
 | Hijacked invites [12] | An old invite opens an unfamiliar server that asks for verification | Leave. |
 | "I accidentally reported you" [13] | A contact sends you to a "Discord employee" | Block. Discord staff do not contact users in the app. |
-| Fake "Support" or "Trust & Safety" bot | A bot DMs that the account will be suspended, often with a shocking accusation, and wants the user to join a server, verify, open a ticket or write to an Outlook or Gmail address | Discord never does this by bot or ticket server. Real warnings are in User Settings, Account Standing (`page settings/account-standing`). Do not join or reply. Report the bot and block it. Usually it wrote to everyone in a shared server |
+| Fake "Support" or "Trust & Safety" bot | A bot DMs that the account will be suspended, often with a shocking accusation, and wants the user to join a server, verify, open a ticket or write to an Outlook or Gmail address | Discord never does this by bot or ticket server. Real warnings are in User Settings, Account Standing (`page settings/account-standing`). Do not join or reply. Report the bot in Discord and block it: offer `block`. Usually it wrote to everyone in a shared server |
 | Lookalike pages and QR login [14] | `dlscord`, `steamcornmunity`, "scan to verify" | Never approve a login you did not start. |
 | Hacked friend | A friend suddenly sends links, files or asks for codes or money | Ask them through another app. |
 

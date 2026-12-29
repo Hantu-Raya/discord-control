@@ -2,7 +2,11 @@
 
 ## Tone memory
 
-`tone TARGET` learns how the user writes to that person, group or server and keeps it in `tone.json`: length, capitals, punctuation, slang, emoji, reactions and GIFs. It stores patterns, never messages, and skips what an agent sent. They may write differently to each person, so use the tone of that chat. If the user tells you something about their tone, save it with `--note`, which asks them. `--refresh` learns again, `--forget` deletes it.
+`tone TARGET` learns how the user writes to that person, group or server and keeps it in `tone.json`: length, capitals, punctuation, slang, emoji, reactions and GIFs. It stores patterns, never messages, and skips what an agent sent. They may write differently to each person, so every DM, group and channel gets its own tone.
+
+**No tone yet?** Ask the user first: "May I look at your past messages with Sam to learn how you write to them?" On yes run `tone @sam --yes`. On no run `tone @sam --skip`, and it is not asked again. Later checks need no question.
+
+ If the user tells you something about their tone, save it with `--note`, which asks them. A tone older than 3 days is learned again from their latest messages the next time you use `brief`, `tone` or `gif` for that chat, and their note stays. `--refresh` learns again at once, `--forget` deletes it.
 
 ## GIFs and reactions
 

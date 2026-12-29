@@ -16,9 +16,10 @@ Everything that changes something needs `--yes`. `COMMAND --help` shows all opti
 | Search one chat, all DMs, a server | `search TARGET "words"`, `search dms "words"`, `search "Server" "words" --server` |
 | Narrow a search | `--from NAME\|me`, `--mentions NAME\|me`, `--has link\|image\|file\|video\|sound\|poll`, `--ext pdf`, `--pinned`, `--since`, `--before` |
 | What was said around a message | `context TARGET ID [--back 40]` |
+| Who is blocked, and who no longer is | `blocked` asks Discord and updates the list |
 | Names and ids | `find NAME`, `channels SERVER`, `friends [--list]`, `user NAME` |
 | The user's own threads and posts | `threads [TARGET] [--waiting]` |
-| How the user writes, their GIFs | `tone TARGET [--check "draft"]`, `tone SERVER --server`, `gif TARGET [--when] [--find "mood"]` |
+| How the user writes, their GIFs | `tone TARGET [--check "draft"]` (the first time ask the user, then add `--yes`), `tone SERVER --server`, `gif TARGET [--when] [--find "mood"]` |
 
 ## Write
 
@@ -32,6 +33,8 @@ Everything that changes something needs `--yes`. `COMMAND --help` shows all opti
 | Thread or forum post | `thread new CHANNEL "name" [--from ID] [--text "first message"]`, `thread close THREAD`, `thread open THREAD` |
 | Forward to another chat | `forward FROM ID TO`. Only when the user named both chats |
 | Download files someone sent | `save TARGET ID`. Several of one kind, such as pictures or documents, in one window: `save TARGET ID --file all`, `--file 1 3`, or several message ids from one person. At most 10 |
+| Send to someone without asking each time | `trust @person always` (the user clicks once), `trust @person ask`, `trust` shows the list |
+| Block, unblock | `block @person`, `unblock @person`. The user clicks every time |
 | Wait for one answer | `wait TARGET [--timeout 60]` returns as soon as they answer |
 
 ## The user's own app
