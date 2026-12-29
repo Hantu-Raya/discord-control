@@ -16,6 +16,7 @@ Everything that changes something needs `--yes`. `COMMAND --help` shows all opti
 | Search one chat, all DMs, a server | `search TARGET "words"`, `search dms "words"`, `search "Server" "words" --server` |
 | Narrow a search | `--from NAME\|me`, `--mentions NAME\|me`, `--has link\|image\|file\|video\|sound\|poll`, `--ext pdf`, `--pinned`, `--since`, `--before` |
 | What was said around a message | `context TARGET ID [--back 40]` |
+| What a meme means, and when to use it | `meme "words"`, also by moment: `meme "lost again"` |
 | Who is blocked, and who no longer is | `blocked` asks Discord and updates the list |
 | Names and ids | `find NAME`, `channels SERVER`, `friends [--list]`, `user NAME` |
 | The user's own threads and posts | `threads [TARGET] [--waiting]` |
